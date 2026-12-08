@@ -1,0 +1,1755 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>ORBITA: Core Collapse</title>
+<style>
+  @font-face { font-family: 'Press Start 2P'; src: url('font/PressStart2P-Latin.woff2') format('woff2'); font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+  @font-face { font-family: 'PixelThai'; src: url('font/PixelThai.woff2') format('woff2'), url('font/PixelThai.ttf') format('truetype'); font-display: swap; }
+  :root { --vh: 100vh; } @supports (height: 100dvh) { :root { --vh: 100dvh; } }
+  :root { --s: min(100vw, calc(var(--vh) - 210px)); --cy:#70CCD9; --ye:#F7E814; --gr:#77C043; --pu:#AA53A0; --mo:#DC2E30; --bg:#0B0E1F; --rainbow: linear-gradient(90deg,#DC2E30,#F15B23,#FAA81F,#F7E814,#BBD532,#77C043,#70CCD9,#3B7DBF,#3855A5,#6A4EA0,#AA53A0,#D54472); }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: #05060f; color: #d6f4ff; font-family: 'PixelThai', 'Noto Sans Thai', sans-serif; overflow: hidden; height: 100%; touch-action: manipulation; user-select: none; }
+  .px { font-family: 'Press Start 2P', 'PixelThai', 'Noto Sans Thai', monospace; }
+  #app { display: flex; flex-direction: column; align-items: center; height: var(--vh); }
+  @media (orientation: landscape) and (min-aspect-ratio: 13/10) {
+    :root { --s: min(var(--vh), calc(100vw - 330px)); }
+    #app { flex-direction: row; justify-content: center; align-items: flex-start; }
+    #dock { width: 320px !important; height: var(--s); flex-direction: column !important; justify-content: flex-start; }
+    #btnCollapse { width: 100% !important; height: 90px !important; }
+  }
+  #stage { width: var(--s); height: var(--s); position: relative; background: var(--bg); overflow: hidden; flex: none; }
+  #stage canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; image-rendering: crisp-edges; image-rendering: pixelated; touch-action: none; }
+  #tint { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen; opacity: 0; background: radial-gradient(circle at 50% 50%, transparent 45%, var(--tc, #3340ff) 130%); }
+  #scan { position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0,0,0,.14) 0 1px, transparent 1px 3px); }
+  #flash { position: absolute; inset: 0; pointer-events: none; background: #fff; opacity: 0; }
+  #nums { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  .dn { position: absolute; font: 9px 'Press Start 2P', 'PixelThai', 'Noto Sans Thai', monospace; color: #fff; text-shadow: 1px 1px #000, -1px -1px #000, 1px -1px #000, -1px 1px #000; transform: translate(-50%, -50%); animation: floatUp .8s ease-out forwards; white-space: nowrap; }
+  .dn.big { font-size: 13px; color: var(--ye); }
+  .dn.red { color: #ff5a6e; } .dn.green { color: var(--gr); } .dn.cy { color: var(--cy); } .dn.coin { color: var(--ye); }
+  @keyframes floatUp { from { opacity: 1; margin-top: 0; } to { opacity: 0; margin-top: -34px; } }
+  .mhp { position: absolute; width: 34px; height: 4px; background: #000; border: 1px solid #000; transform: translate(-50%, 0); }
+  .mhp i { display: block; height: 100%; background: var(--mo); }
+  #bigNum { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); font: 26px 'Press Start 2P', 'PixelThai', 'Noto Sans Thai', monospace; color: #fff; text-shadow: 0 0 12px var(--ye), 3px 3px #000; opacity: 0; pointer-events: none; white-space: nowrap; }
+  #bigNum.go { animation: bigPop 1.3s ease-out forwards; }
+  @keyframes bigPop { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.4); } 12% { opacity: 1; transform: translate(-50%, -50%) scale(1.25); } 25% { transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -80%) scale(1); } }
+  #toast { position: absolute; left: 50%; top: 14%; transform: translateX(-50%); font: 10px 'Press Start 2P', 'PixelThai', 'Noto Sans Thai', monospace; color: var(--cy); text-shadow: 2px 2px #000; opacity: 0; pointer-events: none; white-space: nowrap; }
+  #toast.go { animation: toast 1.6s ease-out forwards; }
+  @keyframes toast { 0% { opacity: 0; } 10% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
+  #top { position: absolute; left: 0; right: 0; top: 0; padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; pointer-events: none; font: 8px 'Press Start 2P', 'PixelThai', 'Noto Sans Thai', monospace; text-shadow: 1px 1px #000; }
+  #top .row { display: flex; justify-content: space-between; gap: 8px; }
+  .bar { position: relative; height: 12px; background: #000; border: 2px solid #1c2a5a; }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: #DC2E30; }
+  #hpFill, #xpFill { background: var(--rainbow) !important; }
+  .bar b { position: absolute; left: 0; top: 0; bottom: 0; background: var(--gr); opacity: .85; }
+  .bar span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 7px; }
+  #bossbar { display: none; } #bossbar i { background: #ff2e4c; }
+  #hudBtns { position: absolute; right: 6px; bottom: 6px; display: flex; gap: 4px; }
+  .sbtn { background: #11163a; color: #cfe; border: 2px solid #70CCD9; font: 9px 'Press Start 2P', 'PixelThai', 'Noto Sans Thai', monospace; padding: 6px 7px; cursor: pointer; border-radius: 0; }
+  .sbtn.on { background: var(--cy); color: var(--bg); }
+  #dock { width: var(--s); max-width: 100vw; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; padding: 8px; flex: none; }
+  #preview { display: flex; align-items: center; gap: 6px; font: 8px 'Press Start 2P', 'PixelThai', 'Noto Sans Thai', monospace; }
+  #preview canvas { image-rendering: pixelated; border: 2px solid #1c2a5a; background: #000; }
+  #pv0 { width: 44px; height: 44px; } #pv1 { width: 30px; height: 30px; opacity: .8; }
+  #charge { display: flex; gap: 3px; align-items: center; font: 8px 'Press Start 2P', 'PixelThai', 'Noto Sans Thai', monospace; color: var(--ye); }
+  #charge i { width: 12px; height: 12px; background: #2a2210; border: 2px solid #5a4a14; } #charge i.on { background: var(--ye); border-color: #fff; }
+  #cards { display: flex; flex-wrap: wrap; max-width: 100%; gap: 4px; justify-content: center; }
+  .card { position: relative; width: 56px; height: 52px; background: #11163a; border: 2px solid #3a4a8a; font: 7px/1.2 'Press Start 2P', 'PixelThai', 'Noto Sans Thai', monospace; padding: 3px; overflow: hidden; cursor: pointer; text-align: left; color: #cfe; }
+  .card.A { border-color: var(--ye); } .card.P { border-color: var(--pu); cursor: default; height: 40px; width: 62px; font-size: 6px; }
+  .card.empty { opacity: .3; border-style: dashed; }
+  .card .k { position: absolute; right: 3px; bottom: 2px; color: var(--ye); }
+  .card .cdov { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,.65); height: 0; }
+  .card .tr { color: var(--cy); }
+  #btnCollapse { width: 100%; max-width: 420px; height: 64px; background: #20123a; color: #fff; border: 3px solid #6a4a9a; font: 14px 'Press Start 2P', 'PixelThai', 'Noto Sans Thai', monospace; cursor: pointer; border-radius: 0; opacity: .6; letter-spacing: 1px; }
+  #btnCollapse.armed { opacity: 1; background: #3a1a6a; border-color: #fff; box-shadow: 0 0 14px var(--cy), inset 0 0 12px var(--cy); animation: armed .5s steps(2) infinite; }
+  @keyframes armed { 50% { box-shadow: 0 0 22px var(--ye), inset 0 0 16px var(--ye); border-color: var(--ye); } }
+  .screen { position: fixed; inset: 0; background: rgba(5,6,15,.88); display: none; flex-direction: column; align-items: center; justify-content: flex-start; gap: 12px; padding: 14px; z-index: 20; overflow-y: auto; text-align: center; }
+  .screen.show { display: flex; } .screen > :first-child { margin-top: auto; } .screen > :last-child { margin-bottom: auto; }
+  .screen h1 { background: var(--rainbow); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 0 6px #fff4); font: 20px/1.4 'Press Start 2P', 'PixelThai', 'Noto Sans Thai', monospace; color: var(--cy); margin: 0; }
+  .screen h2 { font: 14px/1.4 'Press Start 2P', 'PixelThai', 'Noto Sans Thai', monospace; color: var(--ye); margin: 0; }
+  .screen p { margin: 0; max-width: 520px; font-size: 18px; opacity: .85; }
+  .bigbtn { background: var(--cy); color: var(--bg); border: 0; padding: 14px 22px; font: 12px 'Press Start 2P', 'PixelThai', 'Noto Sans Thai', monospace; cursor: pointer; border-radius: 0; box-shadow: 4px 4px #0006; }
+  .bigbtn.alt { background: #11163a; color: #cfe; border: 2px solid var(--cy); }
+  .bigbtn:disabled { opacity: .35; cursor: not-allowed; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .offer { width: 170px; background: #11163a; border: 3px solid var(--pu); padding: 10px; display: flex; flex-direction: column; gap: 6px; text-align: left; }
+  .offer.A { border-color: var(--ye); } .offer h3 { margin: 0; font: 10px/1.4 'Press Start 2P', 'PixelThai', 'Noto Sans Thai', monospace; color: #fff; }
+  .offer .d { font-size: 16px; min-height: 52px; } .offer .t { font: 8px 'Press Start 2P', 'PixelThai', 'Noto Sans Thai', monospace; color: var(--cy); }
+  .offer.sold { opacity: .4; }
+  .setrow { display: flex; gap: 8px; align-items: center; font-size: 18px; flex-wrap: wrap; justify-content: center; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; max-width: 560px; }
+  .chip { font: 8px 'Press Start 2P', 'PixelThai', 'Noto Sans Thai', monospace; background: #11163a; border: 2px solid var(--pu); padding: 5px; }
+  .chip.A { border-color: var(--ye); }
+  #debug { position: fixed; left: 0; top: 0; bottom: 0; width: 250px; background: rgba(0,0,0,.88); z-index: 30; overflow-y: auto; font: 11px monospace; padding: 6px; display: none; color: #9f9; }
+  #debug.show { display: block; } #debug label { display: flex; align-items: center; gap: 4px; margin: 2px 0; } #debug label span { width: 110px; overflow: hidden; } #debug input { width: 80px; } #debug button { margin: 2px; font: 11px monospace; }
+  #fps { position: absolute; left: 4px; bottom: 4px; font: 7px 'Press Start 2P', 'PixelThai', 'Noto Sans Thai', monospace; color: #666; pointer-events: none; }
+  /* PixelThai glyphs are small: enlarge Thai UI text a little */
+  html[lang=th] .bigbtn { font-size: 16px; } html[lang=th] .sbtn { font-size: 12px; } html[lang=th] .card, html[lang=th] .chip, html[lang=th] #preview, html[lang=th] #charge { font-size: 9px; }
+  html[lang=th] .offer h3, html[lang=th] .offer .t { font-size: 12px; } html[lang=th] #top { font-size: 10px; } html[lang=th] #btnCollapse { font-size: 16px; }
+  .offer.locked { opacity: .55; } .offer.sel { box-shadow: 0 0 0 3px var(--cy); } .treecol { display: flex; flex-direction: column; gap: 6px; width: 190px; } .treecol .offer { width: 100%; padding: 6px; } .treecol h4 { margin: 0; font: 9px 'Press Start 2P','PixelThai',monospace; color: var(--pu); }
+  .offer .d:empty { display: none; } #sc-meta .offer, #sc-comp .offer { width: 150px; padding: 6px; gap: 4px; } #sc-meta .offer .d, #sc-comp .offer .d { min-height: 0; font-size: 13px; } #sc-meta .offer h3 { font-size: 9px; } #sc-meta { gap: 8px; } #sc-meta .treecol .offer { width: 100%; }
+
+  /* ===================== SCI-FI GLASS THEME (UI chrome only; in-game colours stay rainbow) ===================== */
+  :root { --bev: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px); --bev8: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+          --bev6: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); --bev4: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
+          --pnl: linear-gradient(160deg, rgba(30,22,92,.96), rgba(12,10,44,.96)); --edge: linear-gradient(135deg, #70CCD9, #6A4EA0 55%, #AA53A0); --edgeA: linear-gradient(135deg, #F7E814, #FAA81F); --edgeP: linear-gradient(135deg, #AA53A0, #6A4EA0, #3B7DBF); }
+  /* glass screens */
+  .screen { background: radial-gradient(ellipse at 18% 12%, rgba(110,70,255,.30), transparent 55%), radial-gradient(ellipse at 88% 85%, rgba(56,182,255,.22), transparent 55%), rgba(6,4,24,.88); backdrop-filter: blur(2px); filter: drop-shadow(0 0 6px rgba(120,100,255,.25)); }
+  .screen h2 { color: #fff; text-shadow: 0 0 12px #8a6bff; letter-spacing: 2px; padding: 0 22px 8px; border-bottom: 2px solid transparent; border-image: var(--edge) 1; }
+  .screen h1 { color: var(--cy); text-shadow: 0 0 14px var(--cy); background: none; -webkit-text-fill-color: currentColor; filter: none; }
+  /* generic bevelled frame: gradient edge + glass inner (::before, 2px inset) */
+  .offer, .chip, .card, .bigbtn, .sbtn, #btnCollapse, .menu, .statusPanel, .pill, #dock { position: relative; isolation: isolate; border: 0 !important; }
+  .offer::before, .chip::before, .card::before, .bigbtn::before, .sbtn::before, #btnCollapse::before, .menu::before, .statusPanel::before, .pill::before, #dock::before { content: ''; position: absolute; inset: 2px; z-index: -1; background: var(--pnl); clip-path: inherit; }
+  .offer { background: var(--edgeP); clip-path: var(--bev); padding: 14px 12px; } .offer.A { background: var(--edgeA); } .offer.sel { background: var(--edge); } .offer::before { clip-path: var(--bev8); }
+  .offer h3 { text-shadow: 0 0 6px #8a6bff; } .offer.locked { opacity: .5; }
+  .chip { background: var(--edgeP); clip-path: var(--bev6); padding: 7px 9px; } .chip.A { background: var(--edgeA); } .chip::before { clip-path: var(--bev6); }
+  .card { background: var(--edgeP); clip-path: var(--bev6); padding: 6px; } .card.A { background: var(--edgeA); } .card::before { clip-path: var(--bev6); } .card.empty { opacity: .35; }
+  .card .k { background: #F7E814; color: #12081A; padding: 1px 4px; right: 4px; bottom: 3px; } .card .cdov { z-index: 1; }
+  .sbtn { background: var(--edge); clip-path: var(--bev6); padding: 7px 9px; color: #fff; } .sbtn::before { clip-path: var(--bev6); } .sbtn.on { background: var(--edgeA); color: #fff; } .sbtn.on::before { background: linear-gradient(90deg, #5b34d0, #9a45f0); }
+  .bigbtn { background: var(--edge); color: #fff !important; clip-path: var(--bev); padding: 14px 40px 14px 20px; text-align: left; box-shadow: none; text-shadow: 0 0 8px #0008; transition: transform .12s; }
+  .bigbtn::before { clip-path: var(--bev8); background: linear-gradient(90deg, #3b2fc9, #8a45f0); }
+  .bigbtn::after { content: '\203A'; position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 20px; }
+  .bigbtn.alt::before { background: var(--pnl); } .bigbtn.gold { background: var(--edgeA); } .bigbtn.gold::before { background: linear-gradient(90deg, #b8620c, #e8a81a); }
+  .bigbtn:not(:disabled):hover { transform: translateX(4px); filter: brightness(1.2); } .bigbtn:disabled { filter: grayscale(.8); }
+  .bigbtn .ic { font-style: normal; margin-right: 12px; display: inline-block; width: 18px; text-align: center; }
+  /* title layout */
+  #sc-title { flex-direction: row; justify-content: space-between; align-items: center; padding: 5vh 5vw; gap: 24px; overflow: hidden; background: linear-gradient(90deg, rgba(8,5,30,.94) 0, rgba(8,5,30,.62) 42%, rgba(8,5,30,.08) 70%, rgba(8,5,30,.0) 100%); backdrop-filter: none; }
+  #sc-title > * { margin: 0 !important; position: relative; z-index: 1; }
+  .titleCol { display: flex; flex-direction: column; gap: 14px; align-items: flex-start; text-align: left; max-width: 380px; width: 100%; }
+  .logo { display: flex; flex-direction: column; gap: 6px; line-height: 1.2 !important; }
+  .logo .l1 { font-size: clamp(26px, 5vw, 44px); background: var(--rainbow); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 0 10px #8a6bff); }
+  .logo .l2 { font-size: clamp(13px, 2.4vw, 20px); color: #fff; text-shadow: 0 0 10px #70CCD9; }
+  .tag { font-size: 15px !important; opacity: .8; margin: 0; }
+  .menu { background: var(--edge); clip-path: var(--bev); padding: 12px; display: flex; flex-direction: column; gap: 8px; width: 100%; } .menu::before { clip-path: var(--bev8); background: linear-gradient(160deg, rgba(30,22,92,.8), rgba(12,10,44,.8)); }
+  .menu .bigbtn { width: 100%; } .menu .bigbtn.big { padding-top: 18px; padding-bottom: 18px; font-size: 14px; }
+  .statusPanel { background: var(--edge); clip-path: var(--bev); padding: 14px 16px; width: 290px; text-align: left; align-self: flex-start; margin-top: 3vh !important; } .statusPanel::before { clip-path: var(--bev8); }
+  .statusPanel h3 { margin: 0 0 8px; font: 10px 'Press Start 2P','PixelThai',monospace; color: var(--ye); } #bestLine { white-space: pre-line; font-size: 15px; line-height: 1.6; opacity: .92; }
+  .pill { position: absolute !important; top: 2.5vh; left: 50%; transform: translateX(-50%); background: var(--edge); clip-path: var(--bev6); padding: 9px 18px 9px 40px; font: 12px 'Press Start 2P','PixelThai',monospace; color: #fff; } .pill::before { clip-path: var(--bev6); }
+  .pill .gem { position: absolute; left: 14px; top: 50%; width: 14px; height: 14px; background: linear-gradient(135deg, #70CCD9, #AA53A0); transform: translateY(-50%) rotate(45deg); }
+  #fcubes { position: absolute; inset: 0; pointer-events: none; z-index: 0; } #fcubes i { position: absolute; opacity: .75; box-shadow: 0 0 10px currentColor; animation: fcFloat 9s ease-in-out infinite alternate; } @keyframes fcFloat { from { transform: translateY(0) rotate(0); } to { transform: translateY(-26px) rotate(60deg); } }
+  @media (max-aspect-ratio: 1/1) { #sc-title { flex-direction: column; justify-content: flex-start; align-items: center; padding: 9vh 5vw 4vh; overflow-y: auto; } .titleCol { align-items: center; text-align: center; } .statusPanel { margin-top: 0 !important; align-self: center; } #sc-title { background: rgba(8,5,30,.7); } }
+  /* HUD */
+  #top { filter: drop-shadow(0 0 4px rgba(120,100,255,.6)); }
+  .bar { height: 16px; border: 2px solid #5b49c0 !important; background: #070518; clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px)); }
+  .bar span { font-size: 8px; letter-spacing: 1px; } .bar.sp { height: 12px; width: 62%; } .bar.sp i { background: linear-gradient(90deg, #3B7DBF, #AA53A0); } #hpShield { display: none; }
+  #xpBar { height: 7px !important; width: 62%; }
+  #stage::before, #stage::after { content: ''; position: absolute; width: 22px; height: 22px; z-index: 3; pointer-events: none; border: 0 solid #70CCD9; } #stage::before { left: 3px; top: 3px; border-width: 2px 0 0 2px; } #stage::after { right: 3px; bottom: 3px; border-width: 0 2px 2px 0; }
+  #toast { padding: 10px 20px; background: var(--edgeA); clip-path: var(--bev8); color: #fff; text-shadow: 1px 1px #000; isolation: isolate; z-index: 5; } #toast::before { content: ''; position: absolute; inset: 2px; z-index: -1; background: var(--pnl); clip-path: var(--bev6); }
+  /* dock */
+  #dock { background: var(--edge); clip-path: var(--bev); margin: 6px; padding: 12px; } #dock::before { clip-path: var(--bev8); background: linear-gradient(160deg, rgba(26,20,80,.9), rgba(10,8,38,.9)); }
+  #preview canvas { border: 2px solid #5b49c0; box-shadow: 0 0 8px #6a4ea0; }
+  #btnCollapse { background: var(--edge); clip-path: var(--bev); color: #fff; opacity: .75; } #btnCollapse::before { clip-path: var(--bev8); background: linear-gradient(90deg, #2a1d78, #50309a); }
+  #btnCollapse.armed { background: var(--rainbow); background-size: 300% 100%; animation: rb 2s linear infinite; box-shadow: none; opacity: 1; } #btnCollapse.armed::before { background: linear-gradient(90deg, #6a2bd8, #c03a9a); animation: none; }
+  @keyframes rb { to { background-position: 300% 0; } }
+  #hudBtns .sbtn { font-size: 10px; }
+  .card { width: 68px !important; font-size: 6px !important; } .card.P { width: 68px !important; } .card.A { height: 56px; }
+  #debug { font-family: monospace; } #debug, #debug * { font-weight: 400 !important; }
+
+  /* ---- bigger + bolder type (PixelThai / Press Start have one weight, so bold is synthesised) ---- */
+  * { font-weight: 700 !important; }
+  .screen p, .tag { font-size: 18px !important; } #bestLine { font-size: 17px !important; } .setrow { font-size: 20px !important; } .setrow .sbtn { font-size: 13px !important; }
+  .screen h2 { font-size: 18px !important; } .screen h1 { font-size: 24px; }
+  .logo .l1 { font-size: clamp(30px, 5.6vw, 50px) !important; } .logo .l2 { font-size: clamp(15px, 2.8vw, 23px) !important; }
+  .bigbtn { font-size: 15px !important; } .menu .bigbtn.big { font-size: 17px !important; } .bigbtn .ic { font-size: 16px; }
+  .offer { width: 196px; } #sc-meta .offer, #sc-comp .offer { width: 176px; } .offer h3 { font-size: 13px !important; } .offer .t { font-size: 10px !important; } .offer .d { font-size: 17px !important; } #sc-meta .offer .d, #sc-comp .offer .d { font-size: 15px !important; } #sc-meta .offer h3 { font-size: 11px !important; }
+  .chip { font-size: 10px !important; } .statusPanel h3 { font-size: 12px !important; } .statusPanel { width: 320px; }
+  .pill { font-size: 15px !important; }
+  #top { font-size: 11px !important; } html[lang=th] #top { font-size: 12px !important; } .bar { height: 20px; } .bar span { font-size: 11px !important; } .bar.sp { height: 15px; } .bar.sp span { font-size: 9px !important; }
+  #preview, #charge { font-size: 10px !important; } html[lang=th] #preview, html[lang=th] #charge { font-size: 12px !important; } #pv0 { width: 52px; height: 52px; } #pv1 { width: 36px; height: 36px; }
+  .card { width: 78px !important; font-size: 8px !important; line-height: 1.25; } .card.P { width: 78px !important; } .card.A, .card.P { height: 74px !important; } .card .tr { font-size: 8px !important; } .card .k { font-size: 9px; } html[lang=th] .card { font-size: 10px !important; } html[lang=th] .card .tr { font-size: 9px !important; }
+  .card .cs { width: 32px; height: 32px; }
+  #btnCollapse { font-size: 17px !important; height: 72px; } html[lang=th] #btnCollapse { font-size: 18px !important; }
+  .sbtn { font-size: 12px !important; } html[lang=th] .sbtn { font-size: 14px !important; }
+  #toast { font-size: 13px !important; } .dn { font-size: 11px !important; } .dn.big { font-size: 15px !important; }
+  html[lang=th] .bigbtn { font-size: 18px !important; } html[lang=th] .offer h3, html[lang=th] .offer .t { font-size: 14px !important; } html[lang=th] .chip { font-size: 12px !important; } html[lang=th] .card .tr { font-size: 10px !important; }
+  #dock { gap: 10px; }
+  .card, .card.P { width: 90px !important; font-size: 7px !important; } html[lang=th] .card { font-size: 9px !important; } .card.A .k { top: 3px; bottom: auto !important; right: 3px !important; height: auto !important; } .card .cs { margin-bottom: 3px; }
+
+  /* ---- menu button richness: stripes + shine sweep + glow + icon badge ---- */
+  .bigbtn::before { background: linear-gradient(105deg, transparent 42%, rgba(255,255,255,.34) 50%, transparent 58%) 100% 0 / 300% 100% no-repeat, repeating-linear-gradient(135deg, rgba(255,255,255,.07) 0 5px, transparent 5px 10px), radial-gradient(ellipse at 88% 50%, rgba(255,255,255,.30), transparent 60%), linear-gradient(90deg, #3b2fc9, #8a45f0); animation: btnShine 4.2s linear infinite; }
+  .bigbtn.alt::before { background: linear-gradient(105deg, transparent 42%, rgba(160,140,255,.30) 50%, transparent 58%) 100% 0 / 300% 100% no-repeat, repeating-linear-gradient(135deg, rgba(160,140,255,.08) 0 5px, transparent 5px 10px), radial-gradient(ellipse at 88% 50%, rgba(138,107,255,.30), transparent 60%), linear-gradient(90deg, #8a6bff 0 4px, transparent 4px) 0 0 / 100% 100% no-repeat, var(--pnl); animation: btnShine 5s linear infinite; }
+  .bigbtn.gold::before { background: linear-gradient(105deg, transparent 42%, rgba(255,255,255,.45) 50%, transparent 58%) 100% 0 / 300% 100% no-repeat, repeating-linear-gradient(135deg, rgba(255,255,255,.09) 0 5px, transparent 5px 10px), radial-gradient(ellipse at 88% 50%, rgba(255,255,200,.45), transparent 60%), linear-gradient(90deg, #b8620c, #e8a81a); animation: btnShine 3.6s linear infinite; }
+  @keyframes btnShine { from { background-position: 100% 0, 0 0, 0 0, 0 0, 0 0; } to { background-position: 0% 0, 0 0, 0 0, 0 0, 0 0; } }
+  .menu .bigbtn:nth-child(2)::before { animation-delay: -.9s; } .menu .bigbtn:nth-child(3)::before { animation-delay: -1.8s; } .menu .bigbtn:nth-child(4)::before { animation-delay: -2.7s; } .menu .bigbtn:nth-child(5)::before { animation-delay: -3.5s; }
+  .bigbtn:not(:disabled):hover::before { animation-duration: 1.1s; }
+  .bigbtn .ic { width: 28px; height: 28px; line-height: 28px; margin-right: 12px; background: rgba(255,255,255,.16); clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); box-shadow: inset 0 0 8px rgba(255,255,255,.3); }
+  .bigbtn::after { text-shadow: 0 0 8px #fff8; animation: chev 1.4s ease-in-out infinite; } @keyframes chev { 50% { right: 8px; } }
+  .menu::before { background: linear-gradient(rgba(138,107,255,.13) 1px, transparent 1px) 0 0 / 18px 18px, linear-gradient(90deg, rgba(138,107,255,.13) 1px, transparent 1px) 0 0 / 18px 18px, radial-gradient(circle at 0 0, rgba(112,204,217,.28), transparent 45%), radial-gradient(circle at 100% 100%, rgba(170,83,160,.35), transparent 50%), linear-gradient(160deg, rgba(30,22,92,.9), rgba(12,10,44,.9)); }
+  .menu { filter: drop-shadow(0 0 10px rgba(120,100,255,.5)); }
+  .menu .bigbtn.big { animation: bigPulse 2.4s ease-in-out infinite; } @keyframes bigPulse { 50% { filter: brightness(1.18) drop-shadow(0 0 6px #8a6bff); } }
+  /* ---- card icons ---- */
+  .cicon { width: 88px; height: 88px; image-rendering: pixelated; align-self: center; filter: drop-shadow(0 0 8px rgba(150,120,255,.7)); animation: icoBob 2.2s steps(5) infinite alternate; flex: none; } @keyframes icoBob { from { transform: translateY(0); } to { transform: translateY(-4px); } }
+  #sc-meta .cicon, #sc-comp .cicon { width: 56px; height: 56px; animation: none; }
+  .card .cs { width: 28px; height: 28px; image-rendering: pixelated; display: block; margin: 0 auto 2px; } .card { text-align: center !important; } .card.A, .card.P { height: 66px !important; } .card .tr { font-size: 6px; } .card .k { right: 3px !important; bottom: 3px !important; }
+  #act .card, #pas .card { height: 84px !important; }
+
+  /* ---- phones / narrow screens: collapse button pinned in the stage corner, compact cards ---- */
+  @media (max-aspect-ratio: 1/1) { #hudBtns { right: auto; left: 6px; } #btnCollapse.inStage { position: absolute; right: 8px; bottom: 8px; width: 48%; max-width: none; height: 60px !important; z-index: 6; font-size: 15px !important; } html[lang=th] #btnCollapse.inStage { font-size: 16px !important; } }
+  @media (max-width: 520px) {
+    :root { --s: min(100vw, calc(var(--vh) - 196px)); }
+    #dock { padding: 6px; gap: 6px; margin: 2px; }
+    .card, .card.P, .card.A { width: 62px !important; font-size: 6px !important; } html[lang=th] .card { font-size: 8px !important; }
+    #act .card, #pas .card { height: 62px !important; padding: 4px; } .card .cs { width: 22px !important; height: 22px !important; margin-bottom: 1px; } .card .tr, html[lang=th] .card .tr { font-size: 6px !important; } .card.A .k { font-size: 7px; padding: 0 3px; }
+    #preview, #charge { font-size: 8px !important; } html[lang=th] #preview, html[lang=th] #charge { font-size: 10px !important; } #pv0 { width: 40px; height: 40px; } #pv1 { width: 28px; height: 28px; }
+    #top { padding: 4px 6px; } .bar { height: 16px; } .bar span { font-size: 9px !important; } #hudBtns .sbtn { padding: 5px 7px; }
+  }
+
+  /* ---- clarity pass: COLLAPSE preview, hints, run end ---- */
+  #btnCollapse .cb1 { display: block; } #btnCollapse .cb2 { display: block; font-size: 10px !important; margin-top: 5px; letter-spacing: 0; opacity: .92; } html[lang=th] #btnCollapse .cb2 { font-size: 12px !important; } #btnCollapse .cb2:empty { display: none; }
+  #btnCollapse.inrange { filter: drop-shadow(0 0 8px #F7E814); } #btnCollapse.inStage .cb2 { margin-top: 2px; font-size: 9px !important; } html[lang=th] #btnCollapse.inStage .cb2 { font-size: 11px !important; }
+  #hint { position: absolute; left: 50%; top: 78px; transform: translateX(-50%); width: 86%; max-width: 440px; padding: 10px 14px; background: var(--edge); clip-path: var(--bev8); color: #fff; font: 700 14px/1.4 'PixelThai','Press Start 2P',sans-serif; text-align: center; display: none; z-index: 5; cursor: pointer; isolation: isolate; text-shadow: 1px 1px #000; }
+  #hint::before { content: ''; position: absolute; inset: 2px; z-index: -1; background: var(--pnl); clip-path: var(--bev6); }
+  #sc-end #btnRetry { padding: 18px 44px 18px 22px; } #sc-end #btnRetry #retryLbl { font-size: 18px; } #retryKey { font-size: 11px; margin-left: 10px; opacity: .8; }
+  #endNear { max-width: 560px; line-height: 1.6; color: #FAA81F; }
+  #btnCollapse.inStage { width: 60% !important; height: 66px !important; } #btnCollapse .cb2 { white-space: nowrap; } #btnCollapse.inStage .cb2 { font-size: 8px !important; } html[lang=th] #btnCollapse.inStage .cb2 { font-size: 10px !important; } #btnCollapse.inStage .cb1 { font-size: 14px !important; } #hint { font-size: 13px; }
+  #shotPips { display: none; margin-left: 4px; } #shotPips i { display: inline-block; width: 14px; height: 14px; margin-left: 3px; border: 2px solid #5b49c0; background: linear-gradient(90deg, #70CCD9 var(--f), #0a0820 var(--f)); }
+  @media (max-width: 520px) { #btnCollapse.inStage { width: 68% !important; } #btnCollapse.inStage .cb2 { font-size: 7px !important; } html[lang=th] #btnCollapse.inStage .cb2 { font-size: 9px !important; } }
+  @media (max-width: 520px) { .card, .card.P, .card.A { width: 64px !important; padding: 3px 2px !important; font-size: 5.5px !important; letter-spacing: -0.3px; } html[lang=th] .card { font-size: 8px !important; } .card .tr, html[lang=th] .card .tr { font-size: 5.5px !important; } }
+  @media (max-width: 520px) { .card .cs + div { letter-spacing: -0.8px; } html[lang=th] .card .cs + div { letter-spacing: 0; } }
+  @media (max-width: 520px) { html[lang=th] .card .cs + div { font-size: 6.5px !important; letter-spacing: -0.6px; } }   /* card names are Latin in both languages */
+  .coin { width: 16px; height: 16px; image-rendering: pixelated; vertical-align: -3px; margin-left: 4px; }
+  .bigbtn .coin { width: 20px; height: 20px; vertical-align: -4px; }
+
+  /* ---- Run End screen: large glowing panel (win and defeat) ---- */
+  #sc-end { background: radial-gradient(ellipse at 50% 0%, rgba(120,80,255,.40), transparent 60%), radial-gradient(circle at 6% 94%, rgba(255,110,200,.26), transparent 34%), radial-gradient(circle at 96% 6%, rgba(80,200,255,.30), transparent 34%), rgba(5,4,22,.93); padding: 28px 10px 30px; }
+  #sc-end > * { margin: 0 !important; } #endCubes { position: absolute; inset: 0; pointer-events: none; z-index: 0; } #endCubes i { position: absolute; opacity: .6; box-shadow: 0 0 10px currentColor; animation: fcFloat 9s ease-in-out infinite alternate; }
+  .endWrap { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 22px; width: min(100%, 640px); filter: drop-shadow(0 0 14px rgba(110,100,255,.55)); }
+  .endFrame { position: relative; width: 100%; padding-top: 54px; }
+  .endIcon { position: absolute; left: 50%; top: -22px; transform: translateX(-50%); width: 84px; height: auto; image-rendering: pixelated; z-index: 4; filter: drop-shadow(0 0 10px rgba(255,220,80,.8)); }
+  .endBanner { position: absolute; left: 50%; top: 40px; transform: translateX(-50%); z-index: 3; width: min(86%, 440px); padding: 14px 20px; text-align: center; background: linear-gradient(135deg, #70CCD9, #6a5cff, #AA53A0); clip-path: polygon(18px 0, calc(100% - 18px) 0, 100% 18px, 100% calc(100% - 18px), calc(100% - 18px) 100%, 18px 100%, 0 calc(100% - 18px), 0 18px); isolation: isolate; }
+  .endBanner::before { content: ''; position: absolute; inset: 3px; z-index: -1; background: linear-gradient(160deg, #16124a, #090828); clip-path: polygon(15px 0, calc(100% - 15px) 0, 100% 15px, 100% calc(100% - 15px), calc(100% - 15px) 100%, 15px 100%, 0 calc(100% - 15px), 0 15px); }
+  #sc-end h1 { font-size: clamp(22px, 6.6vw, 38px) !important; line-height: 1.35; text-shadow: 0 0 16px currentColor, 3px 3px #000; margin: 0; padding: 0; border: 0; }
+  .endPanel { position: relative; isolation: isolate; width: 100%; padding: 56px 22px 22px; text-align: center; background: linear-gradient(135deg, #70CCD9, #4a6bff 42%, #AA53A0); clip-path: polygon(26px 0, calc(100% - 26px) 0, 100% 26px, 100% calc(100% - 26px), calc(100% - 26px) 100%, 26px 100%, 0 calc(100% - 26px), 0 26px); }
+  .endPanel.lose { background: linear-gradient(135deg, #ff6b7a, #8a3fd0 50%, #3B7DBF); }
+  .endPanel::before { content: ''; position: absolute; inset: 3px; z-index: -1; clip-path: polygon(23px 0, calc(100% - 23px) 0, 100% 23px, 100% calc(100% - 23px), calc(100% - 23px) 100%, 23px 100%, 0 calc(100% - 23px), 0 23px);
+    background: linear-gradient(rgba(112,204,217,.07) 1px, transparent 1px) 0 0 / 22px 22px, linear-gradient(90deg, rgba(112,204,217,.07) 1px, transparent 1px) 0 0 / 22px 22px, radial-gradient(ellipse at 50% 0%, rgba(110,90,255,.35), transparent 60%), linear-gradient(170deg, #0f0c3a, #07061f); }
+  .endPanel p { margin: 6px 0; } #endStats { font-size: clamp(17px, 4.6vw, 24px) !important; line-height: 1.5; opacity: 1; } #endShards { font-size: clamp(14px, 3.8vw, 18px) !important; color: #70CCD9; opacity: .95; }
+  .endDivider { position: relative; height: 14px; margin: 12px 0; } .endDivider::before { content: ''; position: absolute; left: 0; right: 0; top: 6px; height: 2px; background: linear-gradient(90deg, transparent, #3B7DBF 18%, #70CCD9 50%, #3B7DBF 82%, transparent); }
+  .endDivider i { position: absolute; left: 50%; top: 0; width: 12px; height: 12px; background: #70CCD9; transform: translateX(-50%) rotate(45deg); box-shadow: 0 0 10px #70CCD9; }
+  .endBest { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 8px 0; color: #FAA81F; font-size: clamp(18px, 5vw, 26px); text-shadow: 0 0 10px rgba(250,168,31,.6); } .endBest::before, .endBest::after { content: ''; flex: 1; height: 2px; background: linear-gradient(90deg, transparent, #FAA81F); } .endBest::after { transform: scaleX(-1); }
+  .endMini { width: 30px; height: auto; image-rendering: pixelated; flex: none; vertical-align: middle; } .endBest .endMini { width: 34px; }
+  #endNear { color: #FFB84D; font-size: clamp(15px, 4.2vw, 20px) !important; line-height: 1.5; max-width: none; } #endUnlock { display: flex; align-items: center; justify-content: center; gap: 10px; color: #FAA81F; font-size: clamp(14px, 3.9vw, 19px) !important; line-height: 1.45; max-width: none; } #endUnlock .endMini { width: 26px; }
+  .endRow { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; width: min(100%, 440px); margin: 8px auto !important; padding: 7px 14px; background: rgba(10,12,52,.75); border: 2px solid #3B7DBF; border-radius: 12px; box-shadow: 0 0 10px rgba(59,125,191,.45), inset 0 0 8px rgba(59,125,191,.25); font: 700 10px 'Press Start 2P','PixelThai',monospace; color: #cfe3ff; overflow-wrap: anywhere; } .endRow .sep { width: 4px; height: 4px; background: #70CCD9; transform: rotate(45deg); } .endRow .endMini { width: 22px; }
+  #endBuild { margin-top: 14px; gap: 8px; max-width: none; } #endBuild .chip { display: inline-flex; align-items: center; gap: 8px; font-size: 12px !important; padding: 8px 12px; } #endBuild .chip img { width: 24px; height: 24px; image-rendering: pixelated; }
+  .endBtns { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; } .endBtns .bigbtn { width: min(100%, 360px); }
+  #sc-end #btnRetry { width: min(100%, 420px); padding: 24px 64px 24px 26px; font-size: 22px !important; text-align: center; } #sc-end #btnRetry::after { content: '\00BB'; font-size: 34px; right: 22px; } #sc-end #btnRetry #retryLbl { font-size: 22px; } #retryKey { font-size: 12px; margin-left: 12px; }
+  #endNear:empty, #endShards:empty, #endUnlock:empty { display: none; }
+  @media (max-width: 520px) { .endPanel { padding: 50px 14px 18px; } .endIcon { width: 70px; top: -18px; } .endBanner { top: 36px; } #endBuild .chip { font-size: 10px !important; padding: 6px 8px; } #endBuild .chip img { width: 20px; height: 20px; } }
+  #sc-end { overflow-x: hidden; } #endStats { font-size: clamp(18px, 5vw, 26px) !important; }
+</style>
+<script>
+  /* Friendly failure screen (shown instead of a blank page if the 3D module or WebGL cannot start). Plain script so it works even when the module fails. */
+  window.__fatal = function (kind, err) {
+    var th = kind === 'webgl'
+      ? 'เบราว์เซอร์นี้เปิด WebGL ไม่ได้ จึงแสดงฉาก 3D ไม่ได้ ลองอัปเดตเบราว์เซอร์ เปิดการเร่งฮาร์ดแวร์ หรือใช้ Chrome / Edge / Firefox / Safari รุ่นใหม่'
+      : 'โหลดโมดูล 3D (vendor/three.module.min.js) ไม่สำเร็จ ถ้าเปิดไฟล์ index.html ตรงๆ (file://) เบราว์เซอร์หลายตัวจะบล็อก ให้เปิดผ่านเซิร์ฟเวอร์ในเครื่อง เช่น รัน  python -m http.server  ในโฟลเดอร์เกม แล้วเปิด http://localhost:8000';
+    var en = kind === 'webgl'
+      ? 'This browser cannot start WebGL, so the 3D scene cannot be shown. Try updating the browser, enabling hardware acceleration, or using a recent Chrome / Edge / Firefox / Safari.'
+      : 'Could not load the 3D module (vendor/three.module.min.js). If you opened index.html directly (file://), many browsers block it. Serve the folder locally, e.g. run  python -m http.server  in the game folder and open http://localhost:8000';
+    var d = document.createElement('div');
+    d.style.cssText = 'position:fixed;inset:0;z-index:99;background:#0B0E1F;color:#d6f4ff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;font:16px/1.6 system-ui,sans-serif';
+    d.innerHTML = '<div style="font:bold 20px monospace;color:#DC2E30">ORBITA: Core Collapse</div><div style="max-width:560px">' + th + '</div><div style="max-width:560px;opacity:.8">' + en + '</div><div style="font:12px monospace;opacity:.5;max-width:560px;word-break:break-word"></div>';
+    d.lastChild.textContent = String(err && err.message || err || '');
+    document.body.appendChild(d);
+  };
+</script>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <div id="tint"></div><div id="scan"></div><div id="flash"></div>
+    <div id="nums"></div>
+    <div id="bigNum"></div><div id="toast"></div><div id="hint"></div>
+    <div id="top">
+      <div class="row"><span id="hWave"></span><span id="hCoins" style="color:var(--ye)"></span><span id="hLv" style="color:var(--gr)"></span><span id="hN" style="color:var(--cy)"></span></div>
+      <div class="bar" id="hpBar"><b id="hpShield"></b><i id="hpFill"></i><span id="hpText"></span></div>
+      <div class="bar sp" id="spBar"><i id="spFill"></i><span id="spText"></span></div>
+      <div class="bar" id="xpBar" style="height:6px;border-width:1px"><i id="xpFill" style="background:var(--rainbow);background-size:260px 100%;width:0"></i></div>
+      <div class="bar" id="bossbar"><i id="bossFill"></i><span id="bossText">RING EATER</span></div>
+    </div>
+    <div id="hudBtns"><button class="sbtn" id="bPause">II</button><button class="sbtn" id="bMute">♪</button></div>
+    <div id="fps"></div>
+  </div>
+  <div id="dock">
+    <div id="preview"><span data-i18n="next">NEXT</span><canvas id="pv0" width="8" height="8"></canvas><canvas id="pv1" width="8" height="8"></canvas><span id="shotPips"></span></div>
+    <div id="charge"><span data-i18n="charge">CHG</span><span id="chPips"></span></div>
+    <div id="cards"><div id="act" class="row"></div><div id="pas" class="row"></div></div>
+    <button id="btnCollapse"><span class="cb1"></span><span class="cb2"></span></button>
+  </div>
+</div>
+
+<div class="screen show" id="sc-title">
+  <div id="fcubes"></div>
+  <div class="pill" id="shardPill"><i class="gem"></i><b id="shardVal">0</b></div>
+  <div class="titleCol">
+    <h1 class="logo"><span class="l1">ORBITA:</span><span class="l2">Core Collapse</span></h1>
+    <p class="tag" data-i18n="tagline"></p>
+    <div class="menu">
+      <button class="bigbtn big" id="btnStart"><i class="ic">&#9654;</i><span data-i18n="start"></span></button>
+      <button class="bigbtn gold" id="btnDaily"><i class="ic">&#9733;</i><span data-i18n="daily"></span></button>
+      <button class="bigbtn alt" id="btnHub"><i class="ic">&#11042;</i><span data-i18n="hub"></span></button>
+      <button class="bigbtn alt" id="btnComp"><i class="ic">&#9776;</i><span data-i18n="comp"></span></button>
+      <button class="bigbtn alt" id="btnSet1"><i class="ic">&#9881;</i><span data-i18n="settings"></span></button>
+    </div>
+  </div>
+  <div class="statusPanel"><h3 data-i18n="status"></h3><div id="bestLine"></div></div>
+</div>
+<div class="screen" id="sc-class">
+  <h2 data-i18n="chooseClass"></h2>
+  <div class="setrow" id="ovRow"><span class="px" style="font-size:10px" data-i18n="overload"></span><button class="sbtn" id="ovMinus">-</button><b id="ovVal" class="px" style="font-size:14px;color:var(--mo)"></b><button class="sbtn" id="ovPlus">+</button></div>
+  <p id="ovDesc" style="font-size:14px;min-height:40px"></p>
+  <div class="row" id="classes"></div>
+  <button class="bigbtn alt" id="btnClassBack" data-i18n="back"></button>
+</div>
+<div class="screen" id="sc-levelup">
+  <h2 id="lvTitle"></h2>
+  <div class="row" id="lvChoices"></div>
+</div>
+<div class="screen" id="sc-meta">
+  <h2 data-i18n="hub"></h2>
+  <div id="metaShards" class="px" style="font-size:11px;color:var(--cy)"></div>
+  <h3 class="px" style="font-size:9px;color:var(--ye);margin:0" data-i18n="classes"></h3><div class="row" id="metaClasses"></div>
+  <h3 class="px" style="font-size:9px;color:var(--ye);margin:0" data-i18n="pool"></h3><div class="row" id="metaCards"></div>
+  <h3 class="px" style="font-size:9px;color:var(--ye);margin:0" data-i18n="tree"></h3><div class="row" id="metaTree"></div>
+  <button class="bigbtn alt" id="btnMetaBack" data-i18n="back"></button>
+</div>
+<div class="screen" id="sc-comp">
+  <h2 data-i18n="comp"></h2>
+  <div class="row" id="compList"></div>
+  <button class="bigbtn alt" id="btnCompBack" data-i18n="back"></button>
+</div>
+<div class="screen" id="sc-pause">
+  <h2 data-i18n="paused"></h2>
+  <div class="row"><button class="bigbtn" id="btnResume" data-i18n="resume"></button><button class="bigbtn alt" id="btnSet2" data-i18n="settings"></button><button class="bigbtn alt" id="btnQuit" data-i18n="quit"></button></div>
+</div>
+<div class="screen" id="sc-settings">
+  <h2 data-i18n="settings"></h2>
+  <div class="setrow"><span data-i18n="lang"></span><button class="sbtn" data-lang="th">ไทย</button><button class="sbtn" data-lang="en">EN</button></div>
+  <div class="setrow"><span data-i18n="speed"></span><input type="range" id="setPace" min="0.5" max="1" step="0.05" style="width:150px"><b id="paceVal" class="px" style="font-size:12px;min-width:48px"></b></div>
+  <div class="setrow"><label><input type="checkbox" id="setCharges"> <span data-i18n="chargesLbl"></span></label></div>
+  <div class="setrow"><label><input type="checkbox" id="setSound"> <span data-i18n="sound"></span></label><label><input type="checkbox" id="setShake"> <span data-i18n="redShake"></span></label><label><input type="checkbox" id="setFlash"> <span data-i18n="redFlash"></span></label></div>
+  <div class="setrow">pixelRes <button class="sbtn" data-res="240">240</button><button class="sbtn" data-res="360">360</button><button class="sbtn" data-res="480">480</button></div>
+  <p id="buildTag" class="px" style="font-size:9px;opacity:.5;cursor:default"></p>
+  <button class="bigbtn alt" id="btnCopyLog" style="display:none"><span id="logLbl" data-i18n="logCopy"></span></button>
+  <button class="bigbtn" id="btnSetBack" data-i18n="back"></button>
+</div>
+<div class="screen" id="sc-shop">
+  <h2 data-i18n="shop"></h2>
+  <div id="shopInfo" class="px" style="font-size:10px;color:var(--ye)"></div>
+  <div class="row" id="offers"></div>
+  <p id="shopMsg" style="min-height:20px;color:var(--mo)"></p>
+  <div class="chips" id="shopOwned"></div>
+  <button class="bigbtn" id="btnNext" data-i18n="nextWave"></button>
+</div>
+<div class="screen" id="sc-end">
+  <div id="endCubes"></div>
+  <div class="endWrap">
+    <div class="endFrame">
+      <img id="endIcon" class="endIcon" alt="">
+      <div class="endBanner"><h1 id="endTitle"></h1></div>
+      <div class="endPanel" id="endPanel">
+        <p id="endStats"></p>
+        <p id="endShards"></p>
+        <div class="endDivider"><i></i></div>
+        <div class="endBest" id="endBest"></div>
+        <p id="endNear"></p>
+        <p id="endUnlock"></p>
+        <div class="endRow"><span id="endSeed"></span></div>
+        <div class="endRow"><span id="endBuildTag"></span><span class="sep"></span><img id="endClock" class="endMini" alt=""><span id="endTime"></span></div>
+        <div class="chips" id="endBuild"></div>
+      </div>
+    </div>
+    <div class="endBtns"><button class="bigbtn big" id="btnRetry"><span id="retryLbl" data-i18n="retry"></span><span id="retryKey"></span></button><button class="bigbtn alt" id="btnContinue" data-i18n="continue"></button><button class="bigbtn alt" id="btnCopy"><span id="copyLbl" data-i18n="copy"></span></button></div>
+  </div>
+</div>
+<div class="screen" id="sc-copybox">
+  <h2 data-i18n="copyBoxTitle"></h2>
+  <textarea id="copyBoxText" readonly style="width:min(92vw,520px);height:34vh;background:#0a0820;color:#d6f4ff;border:2px solid #5b49c0;font:13px monospace;padding:8px"></textarea>
+  <button class="bigbtn" id="btnCopyBoxClose" data-i18n="back"></button>
+</div>
+<div id="debug"></div>
+
+<script type="module">
+/*
+ * ORBITA: Core Collapse — PHASE 1 (core loop, 3D pixel art)
+ *
+ * Code map:  LOGIC (pure rules, no DOM/Three)  ->  RENDERER (Three.js only)  ->  UI/HUD  ->  AUDIO  ->  INPUT  ->  SAVE  ->  MAIN LOOP
+ *
+ * ASSUMPTIONS (ambiguous spec -> default I chose):
+ *  1. Blocks stack densely per lane (layer 0 is filled first). Ring k is "complete" when all 8 lanes hold > k blocks,
+ *     so the innermost complete ring is always ring 0 and COLLAPSE removes ring 0 (outer blocks shift in by one).
+ *  2. Monsters walk straight to the Core along their lane and are NOT blocked by blocks (only the boss destroys blocks).
+ *  3. Speed 1.0 = CONFIG.game.baseSpeed (0.9) world units per second. Spawn at radius 10.6, touch Core at radius 1.5.
+ *  4. Green shield: each green block on board adds +10 max shield; placing a green block also adds +10 current shield.
+ *     No passive regeneration. Removing green blocks lowers the cap.
+ *  5. Yellow charge: every yellow block adds 1 charge / 2 s into one shared pool (max 5). COLLAPSE consumes all whole charges.
+ *  6. Purple: monsters in a lane move x0.8 per purple block in that lane, floor x0.5 (0.8^k clamped).
+ *  7. Laser: a cyan block hits the closest-to-Core monster in its lane that is at/outside the block (10 dmg). Not multiplied by COLLAPSE bonuses.
+ *  8. COLLAPSE damage hits every monster inside the radius at the moment of the blast (after the 80 ms hit-stop the sim resumes at 10% speed for 1.5 s).
+ *     Radius = arenaRadius x 0.6 (x(1+Spread)). Only one COLLAPSE per animation (1.5 s). n counts COLLAPSEs in the current wave.
+ *  9. Double Strike / Power Surge: "armed" until the next COLLAPSE consumes it; then the card goes on cooldown (30 s, CONFIG) .
+ * 10. Reflect (passive): when a monster touches the Core, monsters within 3 units of it take pct x (next COLLAPSE damage). The touching monster is removed anyway, so that is why I splash.
+ * 11. Shock Pulse: every N launcher shots (one shot = one move) stuns all monsters 3 s.
+ * 12. Coins: kill = round(15 x (1+0.1 x wave)) x Rush multiplier; wave end +25; boss wave +150. Start with 0.
+ * 13. Boss ("Ring Eater") spawns first in wave 10 in addition to the normal wave count, parks at the Core and keeps hitting until killed. It is ~2.3x the Tank's width
+ *     (the spec's "3x" would not fit the arena); HP = hpMul x normal grunt HP of that wave (see BALANCE NOTES). Boss wave 10 cleared -> Victory screen; Continue = endless.
+ * 14. Defeat just ends the run (meta rewards are Phase 2). Send Swarm card exists in CARDS data but is never offered in the shop.
+ * 15. Active slots = 3 (keys 1-3, tap on card). Relaxed speed scales the whole simulation by 0.7.
+ * PHASE 2 ASSUMPTIONS:
+ *  A. Bulwark's "start shield 20" is a permanent +20 shield cap (so COLLAPSE/boss block-loss never clamps it away). No regen.
+ *  B. Class HP: (100 + upgrade-tree HP) x class multiplier. Tempest speed x0.9 stacks multiplicatively with Frostbite and purple slows.
+ *  C. XP per kill: Grunt 10, Runner 8, Tank 25, Boss 120. Level-ups at total XP 40/100/180/280/400/540/700/880 (max 8). Level-up options are 3 random of 4.
+ *     All values in CONFIG.game. Level-up choice pauses the game; it is queued if several levels arrive at once.
+ *  D. Shards = 8 x wave reached + 60 per boss killed. Paid at run end (and again, only the difference, if you Continue endless). Bulwark is free;
+ *     Striker 150 and Tempest 250 shards. Rush / Spread / Shock Pulse start locked (80/80/120). Tempest always starts with Shock Pulse T1.
+ *  E. Upgrade tree: 9 nodes in 3 branches (survival / economy / offense); each branch must be bought in order. All values in CONFIG.meta.
+ *  F. Compendium: a card counts as "encountered" once it is offered in a shop or held in a run.
+ * PHASE 3 (Duo co-op was SKIPPED on the user's request; Send Swarm stays data-only):
+ *  H. Daily run: seed = UTC date (YYYYMMDD). Fixed setup so scores are comparable: Bulwark, no meta bonuses, 6 starter cards, Overload 0. Best wave/tries saved per date.
+ *  I. Overload (my reading of "Overload level" = difficulty tier 0..5): per level monster HP +12%, speed +4%, +1 monster/wave every 2 levels, shards +25%.
+ *     Winning the wave-10 boss at your top unlocked level unlocks the next one. Not used in Daily. All numbers in CONFIG.game.overload.
+ *  G. Old Phase 1 saves keep working (missing meta keys fall back to defaults).
+ * HELD-BACK ITEMS NOW IN (build .4): Shot charges = OFF-by-default experimental setting (bank 2 shots, same long-run rate); Echo Collapse and Glass Core cards
+ *    (locked, 100 shards each, passive); laser = max(10 x 1.25^(wave-1), 3% of target max HP; 0.4% for bosses); waves 1-3 gentler (HP x0.7/0.85/0.92), wave 5 breather
+ *    (HP x0.8, spawn interval x1.25), spawn interval capped at 1/1.4 of base; spawn telegraph shows the NEXT spawn 2.5 timer-seconds ahead (decided first, never lies);
+ *    touch aim-cancel (finish the drag over the Core); Game pace slider 50-100%. Boss HP multiplier re-tuned 5 -> 6 to offset the easier laser/early waves.
+ * BALANCE NOTES (tuned with a headless bot, 40 seeds per skill; spec numbers were only starting points):
+ *    collapseExp 2 -> 1.6, hpGrowth 1.3 -> 1.5 (re-tuned after Phase 2 level-ups made runs easier), boss hpMul 25 -> 5, boss speed 0.25 -> 0.22, boss hits 30 every 3 s (was 50 / 2 s).
+ *    Result: skilled bot wins ~100%, average bot ~45%, sloppy bot 0% (dies waves 7-10). Run length ~8.6 min at Normal speed.
+ * 16. Debug panel: press ` or open with ?debug=1.
+ */
+let THREE;
+try { THREE = await import('./vendor/three.module.min.js'); }          // local copy, no CDN
+catch (err) { window.__fatal('module', err); throw err; }
+
+// @@LOGIC-START
+// ============================== CONFIG (all balance numbers live here) ==============================
+const CONFIG = {
+  pixelRes: 360, outline: true, animFps: 10,
+  board: {                         // visual layout only
+    lanes: 8, layers: 4, layerRadius: [3.0, 4.6, 6.2, 7.8],
+    blockDepth: 1.4, blockWidth: 1.6, blockHeight: 0.9, arenaRadius: 11,
+  },
+  camera: { elevationDeg: 55, halfWidth: 11.8, target: [0, 0.8, 0] },
+  coreVoxel: 0.34, monsterVoxel: 0.42, bossVoxel: 0.66,
+  palette: {
+    bg: 0x0B0E1F, cyan: 0x70CCD9, yellow: 0xF7E814, green: 0x77C043, purple: 0xAA53A0,
+    monster: 0xDC2E30, monsterDark: 0x8F1D28, outline: 0x05060F, steel: 0x5A6390,
+    coreDark: 0x3855A5, coreLight: 0x9FF6FF, white: 0xFFFFFF, black: 0x12081A,
+    floor: 0x0E1330, floorLine: 0x23305F,
+  },
+  game: {                          // gameplay balance — editable live in the debug panel
+    coreHp: 100, launcherCooldown: 0.8,
+    laserInterval: 1.5, laserDamage: 10, laserGrowth: 1.25, laserPct: 0.03, laserPctBoss: 0.004,   // laser = max(10 x 1.25^(wave-1), laserPct x target max HP); bosses use the much smaller laserPctBoss   // laser damage = laserDamage x laserGrowth^(wave-1)
+    chargeInterval: 2, chargeMax: 5, chargeBonus: 0.1,
+    shieldPerBlock: 10, slowFactor: 0.8, slowMin: 0.5,
+    collapseBase: 100, collapseExp: 1.6,   /* spec started at 2; tuned (see BALANCE NOTES) */ collapseRadiusFrac: 0.6, collapseAnimTime: 1.5, collapseSlowScale: 0.1, hitStopMs: 80,
+    arenaRadius: 11, spawnRadius: 10.6, coreTouchRadius: 1.5, baseSpeed: 0.9, firstSpawnDelay: 1,
+    waveBaseCount: 5, spawnInterval: 7, spawnSpeedup: 1.1,
+    shotChargeMax: 2,                                              // experimental setting: bank up to 2 shots (each recharges in launcherCooldown)
+    telegraphLead: 2.5,                                            // the next spawn is shown this many timer-seconds ahead (always truthful)
+    spawnSpeedCap: 1.4,                                            // spawn interval never shrinks below 1/1.4 of the base
+    waveMods: { 1: { hp: 0.7 }, 2: { hp: 0.85 }, 3: { hp: 0.92 }, 5: { hp: 0.8, interval: 1.25 } },   // gentle first waves + a breather at wave 5
+    echoEvery: 3,                                                  // Echo card: every 3rd COLLAPSE of a wave repeats
+    hpBase: 60, hpGrowth: 1.5,   /* spec started at 1.3 */
+    grunt: { hpMul: 1, speed: 1, dmg: 10 },
+    runner: { hpMul: 0.6, speed: 1.6, dmg: 6, fromWave: 3 },
+    tank: { hpMul: 2.5, speed: 0.6, dmg: 20, fromWave: 5 },
+    boss: { every: 10, hpMul: 6, speed: 0.22, dmg: 30, destroyInterval: 6, attackInterval: 3 },   // spec: hpMul 25, speed 0.25, hits 50 on touch
+    coinPerKill: 15, coinWaveGrowth: 0.1, coinWaveEnd: 25, coinBoss: 150,
+    price1: 100, price2: 200, price3: 300,
+    reflectRadius: 3, shockStun: 3, rushSpawnMul: 2, cardCdSurge: 30,
+    // ---- Phase 2: classes (picked before a run) ----
+    classes: {
+      bulwark: { hpMul: 1.3, shield: 20 },
+      striker: { baseMul: 1.2, hpMul: 0.8 },
+      tempest: { speedMul: 0.9, startCard: 'shock' },
+    },
+    // ---- Phase 2: XP / level-ups (max 8 per run). xpLevels[i] = total XP needed for level-up i+1 ----
+    xp: { grunt: 10, runner: 8, tank: 25, boss: 120 },
+    xpLevels: [40, 100, 180, 280, 400, 540, 700, 880], maxLevel: 8,
+    levelHp: 10, levelDmg: 0.05, levelCoin: 0.1, levelCd: 0.05,
+    // ---- Phase 3: Overload (difficulty tiers 0..max). Per level: monster HP +hp, speed +speed, +1 monster per wave every `extraEvery` levels, shards +shard ----
+    overload: { max: 5, hp: 0.12, speed: 0.04, extraEvery: 2, shard: 0.25 },
+  },
+  // ---- Phase 2: meta progression (permanent, saved) ----
+  meta: {
+    shardPerWave: 8, shardBoss: 60,
+    classCost: { striker: 150, tempest: 250 },                       // bulwark is free
+    cardCost: { rush: 80, spread: 80, shock: 120, echo: 100, glass: 100 },                  // other cards start unlocked
+    nodes: {                                                          // 3 branches x 3 nodes. req = node that must be bought first
+      hp1: { branch: 's', req: null,  cost: 40,  hp: 10 },
+      sh1: { branch: 's', req: 'hp1', cost: 60,  shield: 10 },
+      hp2: { branch: 's', req: 'sh1', cost: 90,  hp: 15 },
+      co1: { branch: 'e', req: null,  cost: 40,  coins: 40 },
+      cm1: { branch: 'e', req: 'co1', cost: 70,  coinMul: 0.1 },
+      co2: { branch: 'e', req: 'cm1', cost: 100, coins: 60 },
+      dm1: { branch: 'o', req: null,  cost: 50,  dmg: 0.05 },
+      cd1: { branch: 'o', req: 'dm1', cost: 70,  cd: 0.05 },
+      dm2: { branch: 'o', req: 'cd1', cost: 100, dmg: 0.05 },
+    },
+  },
+};
+const BLOCK_COLORS = ['cyan', 'yellow', 'green', 'purple'];      // index -> name (shape ○ △ □ ◇)
+
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+// ---------- CARD DATA (tier arrays are [tier1, tier2, tier3]; the note value is tier 3) ----------
+const CARDS = {
+  double:  { kind: 'A', vals: [1.5, 1.75, 2],      cd: 30, shop: true },
+  surge:   { kind: 'A', vals: [0.25, 0.5, 0.75],   cd: 30, shop: true, pct: true },
+  aegis:   { kind: 'A', vals: [3, 5, 8],           cd: 45, shop: true },
+  rush:    { kind: 'A', vals: [1.5, 2, 3],         cd: 40, shop: true, dur: 8 },
+  reflect: { kind: 'P', vals: [0.25, 0.5, 1],      shop: true, pct: true },
+  siphon:  { kind: 'P', vals: [0.08, 0.15, 0.25],  shop: true, pct: true },
+  spread:  { kind: 'P', vals: [0.15, 0.3, 0.5],    shop: true, pct: true },
+  frost:   { kind: 'P', vals: [0.85, 0.75, 0.65],  shop: true },
+  shock:   { kind: 'P', vals: [20, 15, 10],        shop: true },
+  echo:    { kind: 'P', vals: [0.35, 0.5, 0.75],   shop: true, pct: true },   // every 3rd COLLAPSE of a wave repeats at this fraction of its damage
+  glass:   { kind: 'P', vals: [1.5, 1.75, 2],      shop: true },                // COLLAPSE damage x v, but the Core also takes x v damage
+  swarm:   { kind: 'A', vals: [], cd: 30, shop: false, needsPlayer2: true },   // Phase 3 (co-op) — data only
+};
+
+// ============================== LOGIC (no DOM, no Three.js) ==============================
+const LANES = 8, LAYERS = 4;
+const gc = () => CONFIG.game;
+
+const DEFAULT_POOL = () => Object.keys(CARDS).filter(id => CARDS[id].shop);
+/** setup = { cls: 'bulwark'|'striker'|'tempest', nodes: {id:true}, pool: [cardIds] } — built from the saved meta by the UI. */
+/** Independent random streams derived from ONE seed, so one system's randomness never shifts another's.
+ *  blocks : next-block colour + laser start timer (one draw pair per shot)
+ *  spawn  : monster type / lane / angle — re-seeded per wave, and NEVER touched by player actions
+ *  shop   : card offers — re-seeded per wave
+ *  levelup: level-up options — re-seeded per level index
+ *  boss   : which block the Ring Eater destroys */
+function deriveSeed(seed, name, n) {
+  let h = (2166136261 ^ (seed | 0)) >>> 0; const t = name + ':' + (n | 0);
+  for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995) >>> 0; h ^= h >>> 15; return h >>> 0;
+}
+const makeStream = (seed, name, n) => mulberry32(deriveSeed(seed, name, n));
+function newGame(seed, setup) {
+  setup = setup || {};
+  const rnd = makeStream(seed, 'blocks'), C = gc(), cls = C.classes[setup.cls || 'bulwark'] || {};
+  let hpAdd = 0, coins = 0, coinMul = 0, dmg = 0, cdMul = 1, shield = cls.shield || 0;
+  for (const id in (setup.nodes || {})) {                      // permanent upgrade-tree bonuses
+    const n = CONFIG.meta.nodes[id]; if (!n) continue;
+    hpAdd += n.hp || 0; coins += n.coins || 0; coinMul += n.coinMul || 0; dmg += n.dmg || 0; shield += n.shield || 0; if (n.cd) cdMul *= 1 - n.cd;
+  }
+  const coreMax = Math.round((C.coreHp + hpAdd) * (cls.hpMul || 1));
+  const G = {
+    seed, blocks: rnd, boss: makeStream(seed, 'boss'), phase: 'title', wave: 0, time: 0, events: [], cls: setup.cls || 'bulwark', overload: setup.overload || 0, daily: setup.daily || 0,
+    coreMax, coreHp: coreMax, shield, shieldBase: shield, coins,
+    baseMul: cls.baseMul || 1, speedMul: cls.speedMul || 1, cdMul, mods: { dmg, coin: coinMul },
+    xp: 0, level: 0, pending: 0, levelChoices: [], bossKills: 0, shardsPaid: 0, runCounted: false,
+    pool: setup.pool || DEFAULT_POOL(),
+    board: Array.from({ length: LANES }, () => []),            // board[lane] = [{c: colourIdx, t: laserTimer}, ...] inner -> outer
+    next: [Math.floor(rnd() * 4), Math.floor(rnd() * 4)], launcherCd: 0, aimLane: 0, moves: 0,
+    monsters: [], nextId: 1, spawned: 0, waveTotal: 0, spawnTimer: 0, spawnTypes: [],
+    collapseN: 0, collapseAnim: null, totalCollapses: 0, maxN: 0, kills: 0, collapsesThisWave: 0,
+    charge: 0, cards: { active: [null, null, null], passive: [null, null, null, null, null] }, cd: {},
+    chargesOn: !!setup.charges, shotCharge: C.shotChargeMax, echo: null, nextSpawn: null,
+    armDouble: 0, armSurge: 0, aegisT: 0, rushT: 0, rushCoin: 1, laneSlow: new Array(LANES).fill(1),
+    offers: [], won: false, continued: false, bossAlive: false, lastWaveCollapses: 0,
+  };
+  if (cls.startCard) G.cards.passive[0] = { id: cls.startCard, tier: 1 };
+  return G;
+}
+const ev = (G, type, o) => G.events.push(Object.assign({ type }, o));
+const monPos = (m) => ({ x: Math.cos(m.ang) * m.r, z: Math.sin(m.ang) * m.r });
+const colorCount = (G, c) => { let n = 0; for (const l of G.board) for (const k of l) if (k.c === c) n++; return n; };
+const boardMin = (G) => Math.min(...G.board.map(l => l.length));       // >=1 means the innermost ring is complete (ARMED)
+const shieldMax = (G) => colorCount(G, 2) * gc().shieldPerBlock + G.shieldBase;
+const passiveVal = (G, id) => { const c = G.cards.passive.find(x => x && x.id === id); return c ? CARDS[id].vals[c.tier - 1] : null; };
+const waveMod = (wave, key) => { const m = gc().waveMods[wave]; return m && m[key] !== undefined ? m[key] : 1; };
+const spawnIntervalFor = (wave) => gc().spawnInterval / Math.min(gc().spawnSpeedCap, Math.pow(gc().spawnSpeedup, Math.floor((wave - 1) / 2))) * waveMod(wave, 'interval');
+const waveHp = (wave) => gc().hpBase * Math.pow(gc().hpGrowth, wave - 1) * waveMod(wave, 'hp');
+const collapseRadius = (G) => gc().arenaRadius * gc().collapseRadiusFrac * (1 + (passiveVal(G, 'spread') || 0));
+const isBossWave = (w) => w % gc().boss.every === 0;
+
+/** Damage formula: d = base x n^exp ; total = d x (1 + sum of additive bonuses) x product of multipliers. */
+function calcCollapse(G, n) {
+  const d = gc().collapseBase * G.baseMul * Math.pow(n, gc().collapseExp);
+  const add = Math.floor(G.charge + 1e-6) * gc().chargeBonus + G.armSurge + G.mods.dmg;
+  const mult = (G.armDouble || 1) * (passiveVal(G, 'glass') || 1);
+  return { n, d, add, mult, total: d * (1 + add) * mult, radius: collapseRadius(G) };
+}
+
+/** What the COLLAPSE button shows. It calls the SAME calcCollapse() that collapse() uses and counts monsters with the SAME radius test,
+ *  so the preview cannot disagree with the real blast (tests/preview.test.js checks this across card sets).
+ *  Echo timing: the repeat fires 0.55 s of GAME time later (sim dt): not slowed by the 10% COLLAPSE animation (that only slows spawns/walking), scaled by Game pace, frozen by hit-stop. */
+function collapsePreview(G) {
+  const info = calcCollapse(G, G.collapseN + 1); let inRange = 0;
+  for (const m of G.monsters) if (m.hp > 0 && m.r <= info.radius) inRange++;
+  const echo = passiveVal(G, 'echo');
+  return { n: info.n, total: info.total, radius: info.radius, inRange, echo: !!(echo && info.n % gc().echoEvery === 0), echoDmg: echo ? info.total * echo : 0 };
+}
+function startWave(G) {
+  G.wave++; G.spawnRng = makeStream(G.seed, 'spawn', G.wave); G.collapseN = 0; G.collapsesThisWave = 0; G.spawned = 0; G.phase = 'run';
+  const count = gc().waveBaseCount + Math.floor(G.wave / 2) + Math.floor(G.overload / gc().overload.extraEvery);
+  const types = [];
+  for (let i = 0; i < count; i++) {
+    const pool = ['grunt', 'grunt'];
+    if (G.wave >= gc().runner.fromWave) pool.push('runner');
+    if (G.wave >= gc().tank.fromWave) pool.push('tank');
+    types.push(pool[Math.floor(G.spawnRng() * pool.length)]);
+  }
+  if (isBossWave(G.wave)) types.unshift('boss');
+  G.spawnTypes = types; G.waveTotal = types.length; G.spawnTimer = gc().firstSpawnDelay; G.echo = null;
+  drawNextSpawn(G);                                  // decided one spawn ahead so the telegraph can never lie
+  ev(G, 'waveStart', { wave: G.wave, boss: isBossWave(G.wave) });
+}
+
+/** Draw the NEXT monster's type/lane/angle from the spawn stream (same draw order as before: lane, then angle). */
+function drawNextSpawn(G) {
+  if (G.spawned >= G.waveTotal) { G.nextSpawn = null; return; }
+  const lane = Math.floor(G.spawnRng() * LANES);
+  G.nextSpawn = { type: G.spawnTypes[G.spawned], lane, ang: lane * Math.PI / 4 + (G.spawnRng() - 0.5) * 0.4 };
+}
+function spawnMonster(G) {
+  const ns = G.nextSpawn, type = ns.type, C = gc(), def = type === 'boss' ? C.boss : C[type], lane = ns.lane;
+  G.spawned++;
+  const m = {
+    id: G.nextId++, type, lane, ang: ns.ang, r: C.spawnRadius,
+    maxHp: waveHp(G.wave) * def.hpMul * (1 + C.overload.hp * G.overload), speed: def.speed * (1 + C.overload.speed * G.overload), dmg: def.dmg, stun: 0, destroyT: type === 'boss' ? C.boss.destroyInterval : 0, boss: type === 'boss'
+  };
+  m.hp = m.maxHp; G.monsters.push(m);
+  if (m.boss) G.bossAlive = true;
+  ev(G, 'spawn', { id: m.id, mtype: type, lane, ang: m.ang });
+  drawNextSpawn(G);
+}
+
+function hurtMonster(G, m, dmg, src) {
+  if (m.hp <= 0) return;
+  m.hp -= dmg;
+  const p = monPos(m);
+  ev(G, 'hit', { id: m.id, dmg, x: p.x, z: p.z, src });
+  if (m.hp <= 0) {
+    const gain = Math.round(gc().coinPerKill * (1 + gc().coinWaveGrowth * G.wave) * (G.rushT > 0 ? G.rushCoin : 1) * (1 + G.mods.coin));
+    G.coins += gain; G.kills++;
+    if (m.boss) G.bossKills++;
+    addXp(G, gc().xp[m.type] || 0);
+    if (m.boss) G.bossAlive = false;
+    ev(G, 'kill', { id: m.id, mtype: m.type, x: p.x, z: p.z, coins: gain, boss: m.boss });
+  }
+}
+
+function damageCore(G, d, m) {
+  const p = monPos(m);
+  if (G.aegisT > 0) { ev(G, 'coreHit', { dmg: 0, blocked: true, x: p.x, z: p.z }); return; }
+  d *= passiveVal(G, 'glass') || 1;                              // Glass Core: the Core takes more damage too
+  const s = Math.min(G.shield, d); G.shield -= s; d -= s;
+  G.coreHp -= d;
+  ev(G, 'coreHit', { dmg: d, shieldAbsorbed: s, x: p.x, z: p.z });
+  if (G.coreHp <= 0) { G.coreHp = 0; G.phase = 'end'; G.won = false; ev(G, 'defeat', {}); }
+}
+
+/** Launcher: add the next block to the outer end of `lane`. Each shot = 1 move. */
+function shoot(G, lane) {
+  if (G.phase !== 'run') return false;
+  if (G.chargesOn ? G.shotCharge < 1 : G.launcherCd > 0) return false;
+  const cells = G.board[lane];
+  if (cells.length >= LAYERS) return false;
+  const before = boardMin(G);
+  const c = G.next[0]; G.next = [G.next[1], Math.floor(G.blocks() * 4)];
+  cells.push({ c, t: gc().laserInterval * (0.3 + 0.7 * G.blocks()) });
+  if (G.chargesOn) { G.shotCharge -= 1; G.launcherCd = G.shotCharge >= 1 ? 0 : (1 - G.shotCharge) * gc().launcherCooldown * G.cdMul; }
+  else G.launcherCd = gc().launcherCooldown * G.cdMul;
+  G.moves++;
+  if (c === 2) G.shield = Math.min(shieldMax(G), G.shield + gc().shieldPerBlock);
+  ev(G, 'shoot', { lane, layer: cells.length - 1, c });
+  const after = boardMin(G);
+  if (after > before) ev(G, 'ring', { ring: after - 1 });
+  const every = passiveVal(G, 'shock');
+  if (every && G.moves % every === 0) { for (const m of G.monsters) m.stun = gc().shockStun; ev(G, 'shock', {}); }
+  return true;
+}
+
+/** COLLAPSE: blast the innermost complete ring. */
+function collapse(G) {
+  if (G.phase !== 'run' || G.collapseAnim || boardMin(G) < 1) return false;
+  const C = gc(), n = ++G.collapseN; G.collapsesThisWave++; G.totalCollapses++; G.maxN = Math.max(G.maxN, n);
+  const info = calcCollapse(G, n);
+  G.charge -= Math.floor(G.charge + 1e-6);
+  if (G.armDouble) { G.cd.double = CARDS.double.cd; G.armDouble = 0; }
+  if (G.armSurge) { G.cd.surge = C.cardCdSurge; G.armSurge = 0; }
+  const ring = G.board.map((cells, lane) => ({ lane, c: cells[0].c }));
+  for (const cells of G.board) cells.shift();                    // outer blocks drop in by one layer
+  G.shield = Math.min(G.shield, shieldMax(G));
+  let hits = 0;
+  for (const m of G.monsters.slice()) if (m.r <= info.radius) { hurtMonster(G, m, info.total, 'collapse'); hits++; }
+  G.monsters = G.monsters.filter(m => m.hp > 0);
+  const sip = passiveVal(G, 'siphon');
+  if (sip) { const h = Math.min(G.coreMax - G.coreHp, G.coreMax * sip); G.coreHp += h; if (h > 0) ev(G, 'heal', { amount: h }); }
+  const echo = passiveVal(G, 'echo');
+  if (echo && n % C.echoEvery === 0) G.echo = { t: 0.55, dmg: info.total * echo };           // repeats shortly after, hitting whatever is in range then
+  G.collapseAnim = { t: 0, n };
+  ev(G, 'collapse', { n, dmg: info.total, radius: info.radius, hits, ring });
+  return true;
+}
+
+function useActive(G, slot) {
+  const card = G.cards.active[slot];
+  if (!card || G.phase !== 'run' || (G.cd[card.id] || 0) > 0) return false;
+  const def = CARDS[card.id], v = def.vals[card.tier - 1];
+  if (card.id === 'double') G.armDouble = v;
+  else if (card.id === 'surge') G.armSurge = v;
+  else if (card.id === 'aegis') G.aegisT = v;
+  else if (card.id === 'rush') { G.rushT = def.dur; G.rushCoin = v; }
+  else return false;
+  // double/surge go on cooldown when the COLLAPSE consumes them; the others start now
+  if (card.id !== 'double' && card.id !== 'surge') G.cd[card.id] = def.cd;
+  else G.cd[card.id] = 1e9;                                                // blocked until consumed (reset in collapse())
+  ev(G, 'cardUsed', { id: card.id });
+  return true;
+}
+
+function step(G, dt) {
+  if (G.phase !== 'run' || G.levelChoices.length) return;     // level-up choice pauses the simulation
+  const C = gc(), slowT = G.collapseAnim ? C.collapseSlowScale : 1;
+  G.time += dt;
+  if (G.chargesOn) { const cd = C.launcherCooldown * G.cdMul; G.shotCharge = Math.min(C.shotChargeMax, G.shotCharge + dt / cd); G.launcherCd = G.shotCharge >= 1 ? 0 : (1 - G.shotCharge) * cd; }
+  else G.launcherCd = Math.max(0, G.launcherCd - dt);
+  for (const id in G.cd) if (G.cd[id] < 1e8) G.cd[id] = Math.max(0, G.cd[id] - dt);
+  G.aegisT = Math.max(0, G.aegisT - dt); G.rushT = Math.max(0, G.rushT - dt);
+  const yel = colorCount(G, 1);
+  if (yel > 0) G.charge = Math.min(C.chargeMax, G.charge + yel * dt / C.chargeInterval);
+  const frost = passiveVal(G, 'frost') || 1;
+  for (let l = 0; l < LANES; l++) {                             // purple: slow per lane
+    let k = 0; for (const cell of G.board[l]) if (cell.c === 3) k++;
+    G.laneSlow[l] = Math.max(C.slowMin, Math.pow(C.slowFactor, k));
+  }
+  // lasers (cyan blocks)
+  for (let l = 0; l < LANES; l++) G.board[l].forEach((cell, layer) => {
+    if (cell.c !== 0) return;
+    cell.t -= dt;
+    if (cell.t > 0) return;
+    const br = CONFIG.board.layerRadius[layer] - 0.5;
+    let tgt = null;
+    for (const m of G.monsters) if (m.lane === l && m.r >= br && (!tgt || m.r < tgt.r)) tgt = m;
+    if (!tgt) { cell.t = 0; return; }
+    cell.t += C.laserInterval;
+    ev(G, 'laser', { lane: l, layer, id: tgt.id });
+    hurtMonster(G, tgt, Math.max(C.laserDamage * Math.pow(C.laserGrowth, G.wave - 1), tgt.maxHp * (tgt.boss ? C.laserPctBoss : C.laserPct)), 'laser');
+  });
+  G.monsters = G.monsters.filter(m => m.hp > 0);
+  // spawning
+  if (G.spawned < G.waveTotal) {
+    G.spawnTimer -= dt * slowT * (G.rushT > 0 ? C.rushSpawnMul : 1);
+    if (G.spawnTimer <= 0) { spawnMonster(G); G.spawnTimer += spawnIntervalFor(G.wave); }
+  }
+  // monsters
+  for (const m of G.monsters.slice()) {
+    if (m.hp <= 0) continue;                        // killed earlier this tick (e.g. by a laser)
+    if (m.stun > 0) m.stun = Math.max(0, m.stun - dt);
+    else m.r -= C.baseSpeed * m.speed * G.speedMul * G.laneSlow[m.lane] * frost * slowT * dt;
+    if (m.boss) {
+      m.destroyT -= dt * slowT;
+      if (m.destroyT <= 0) {
+        m.destroyT += C.boss.destroyInterval;
+        const lanes = []; G.board.forEach((c, i) => { if (c.length) lanes.push(i); });
+        if (lanes.length) {
+          const lane = lanes[Math.floor(G.boss() * lanes.length)], cell = G.board[lane].pop();
+          G.shield = Math.min(G.shield, shieldMax(G));
+          ev(G, 'blockLost', { lane, layer: G.board[lane].length, c: cell.c });
+        }
+      }
+    }
+    if (m.boss && m.r <= C.coreTouchRadius) {          // the boss does NOT vanish on touch: it parks at the Core and keeps hitting
+      m.r = C.coreTouchRadius; m.atkT = (m.atkT === undefined ? 0 : m.atkT) - dt;
+      if (m.atkT <= 0) { m.atkT += C.boss.attackInterval; damageCore(G, m.dmg, m); if (G.phase === 'end') return; }
+      continue;
+    }
+    if (m.r <= C.coreTouchRadius) {
+      damageCore(G, m.dmg, m);
+      const refl = passiveVal(G, 'reflect');
+      if (refl) {
+        const d = refl * calcCollapse(G, G.collapseN + 1).total, p = monPos(m);
+        for (const o of G.monsters) if (o !== m && o.hp > 0) { const q = monPos(o); if (Math.hypot(q.x - p.x, q.z - p.z) <= C.reflectRadius) hurtMonster(G, o, d, 'reflect'); }
+      }
+      m.hp = 0; m.touched = true; if (m.boss) G.bossAlive = false;
+      ev(G, 'remove', { id: m.id });
+      if (G.phase === 'end') return;
+    }
+  }
+  G.monsters = G.monsters.filter(m => m.hp > 0);
+  if (G.echo) { G.echo.t -= dt; if (G.echo.t <= 0) { const R = collapseRadius(G), dmgE = G.echo.dmg; G.echo = null; ev(G, 'echo', { dmg: dmgE, radius: R }); for (const m of G.monsters.slice()) if (m.hp > 0 && m.r <= R) hurtMonster(G, m, dmgE, 'echo'); G.monsters = G.monsters.filter(m => m.hp > 0); } }
+  if (G.collapseAnim) { G.collapseAnim.t += dt; if (G.collapseAnim.t >= C.collapseAnimTime) G.collapseAnim = null; }
+  // wave end
+  if (G.spawned >= G.waveTotal && G.monsters.length === 0 && G.phase === 'run') {
+    const boss = isBossWave(G.wave);
+    G.coins += C.coinWaveEnd + (boss ? C.coinBoss : 0);
+    G.lastWaveCollapses = G.collapsesThisWave;
+    ev(G, 'waveEnd', { wave: G.wave, boss });
+    if (G.wave === C.boss.every && !G.continued) { G.phase = 'won'; G.won = true; ev(G, 'victory', {}); }
+    else { G.phase = 'shop'; genOffers(G); }
+  }
+}
+
+function genOffers(G) {
+  const pool = G.pool.filter(id => CARDS[id].shop).slice();
+  const shopRnd = makeStream(G.seed, 'shop', G.wave);
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(shopRnd() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  const prices = [gc().price1, gc().price2, gc().price3];
+  G.offers = [0, 1, 2].map(i => ({ id: pool[i], tier: i + 1, price: prices[i], sold: false }));
+}
+
+/** Returns 'ok' | 'coins' | 'owned' | 'needslot' | 'invalid'. `replace` = slot index to overwrite when slots are full. */
+function buyCard(G, idx, replace) {
+  const o = G.offers[idx];
+  if (!o || o.sold) return 'invalid';
+  if (G.coins < o.price) return 'coins';
+  const list = CARDS[o.id].kind === 'A' ? G.cards.active : G.cards.passive;
+  const oi = list.findIndex(c => c && c.id === o.id);
+  let slot;
+  if (oi >= 0) { if (list[oi].tier >= o.tier) return 'owned'; slot = oi; }
+  else { slot = list.indexOf(null); if (slot < 0) { if (replace == null) return 'needslot'; slot = replace; } }
+  G.coins -= o.price; list[slot] = { id: o.id, tier: o.tier }; o.sold = true;
+  ev(G, 'bought', { id: o.id });
+  return 'ok';
+}
+// ---------- Phase 2: XP / level-ups ----------
+function addXp(G, amt) {
+  G.xp += amt; const th = gc().xpLevels; let added = false;
+  while (G.level + G.pending < gc().maxLevel && G.xp >= th[G.level + G.pending]) { G.pending++; added = true; }
+  if (added && !G.levelChoices.length) rollChoices(G);
+}
+function rollChoices(G) {                                     // 3 of the 4 level-up options
+  const o = ['hp', 'dmg', 'coin', 'cd'];
+  const lvRnd = makeStream(G.seed, 'levelup', G.level);
+  for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(lvRnd() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; }
+  G.levelChoices = o.slice(0, 3); ev(G, 'levelUp', { level: G.level + 1 });
+}
+function pickLevel(G, i) {
+  const id = G.levelChoices[i], C = gc(); if (!id) return false;
+  if (id === 'hp') { G.coreMax += C.levelHp; G.coreHp += C.levelHp; }
+  else if (id === 'dmg') G.mods.dmg += C.levelDmg;
+  else if (id === 'coin') G.mods.coin += C.levelCoin;
+  else if (id === 'cd') G.cdMul *= 1 - C.levelCd;
+  G.level++; G.pending--; G.levelChoices = [];
+  if (G.pending > 0) rollChoices(G);
+  return true;
+}
+/** Shards earned by this run so far (the UI pays only the difference, so Continue-endless never double counts). */
+const shardsFor = (G) => Math.floor((G.wave * CONFIG.meta.shardPerWave + G.bossKills * CONFIG.meta.shardBoss) * (1 + gc().overload.shard * G.overload));
+/** Daily seed = today's UTC date as a number (e.g. 20261208): everybody gets the same run. */
+const dailyKey = (d) => { d = d || new Date(); return d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate(); };
+/** Cheapest thing still locked in the hub (class, card, or tree node whose prerequisite is owned). Used by the run-end "next unlock" line. */
+function nextUnlockTarget(meta) {
+  const c = [];
+  for (const id in CONFIG.meta.classCost) if (!meta.classes[id]) c.push({ kind: 'class', id, cost: CONFIG.meta.classCost[id] });
+  for (const id in CONFIG.meta.cardCost) if (!meta.cards[id]) c.push({ kind: 'card', id, cost: CONFIG.meta.cardCost[id] });
+  for (const id in CONFIG.meta.nodes) { const n = CONFIG.meta.nodes[id]; if (!meta.nodes[id] && (!n.req || meta.nodes[n.req])) c.push({ kind: 'node', id, cost: n.cost }); }
+  c.sort((a, b) => a.cost - b.cost); return c[0] || null;
+}
+function nextWave(G) { if (G.phase === 'shop' || G.phase === 'won') startWave(G); }
+// @@LOGIC-END
+
+// ============================== STRINGS (TH / EN) ==============================
+const STR = {
+  en: {
+    tagline: 'Shoot blocks into rings around the Core, then COLLAPSE to blast the monsters.', start: 'START RUN', settings: 'SETTINGS',
+    paused: 'PAUSED', resume: 'RESUME', quit: 'QUIT', back: 'BACK', lang: 'Language', speed: 'Game pace', relaxed: 'RELAXED', normal: 'NORMAL',
+    sound: 'Sound', redShake: 'Reduce shake', redFlash: 'Reduce flash', shop: 'CARD SHOP', nextWave: 'NEXT WAVE', continue: 'CONTINUE (ENDLESS)', retry: 'PLAY AGAIN',
+    next: 'NEXT', charge: 'CHG', wave: 'WAVE', coins: 'COIN', victory: 'VICTORY!', defeat: 'CORE DESTROYED', collapse: 'COLLAPSE', armed: 'COLLAPSE!',
+    buy: 'BUY', owned: 'OWNED', replace: 'Slots full — pick a card to replace:', noCoins: 'Not enough coins', active: 'ACTIVE', passive: 'PASSIVE', yourCards: 'Your cards',
+    ringArmed: 'RING ARMED', bossIn: 'BOSS INCOMING', waveClear: 'WAVE CLEAR', best: 'Best wave: {w}  Runs: {r}', hp: 'CORE', shield: 'SHIELD',
+    endStats: 'Reached wave {w} · Kills {k} · COLLAPSEs {c} · Best n {n}', build: 'Build', noCards: '(no cards)', tier: 'T{t}',
+    n_double: 'Double Strike', n_surge: 'Power Surge', n_aegis: 'Aegis', n_rush: 'Rush', n_reflect: 'Reflect', n_siphon: 'Siphon', n_spread: 'Spread', n_frost: 'Frostbite', n_shock: 'Shock Pulse', n_swarm: 'Send Swarm',
+    hub: 'UPGRADES', comp: 'COMPENDIUM', chooseClass: 'CHOOSE CORE CLASS', shards: 'SHARDS', unlock: 'UNLOCK', locked: 'LOCKED', unlocked: 'UNLOCKED', pool: 'CARD POOL', tree: 'UPGRADE TREE', classes: 'CORE CLASSES',
+    chargesLbl: 'Experimental: bank 2 shots (shot charges)', h_cancel: 'Drag back over the Core and release to cancel the shot.',
+    n_echo: 'Echo Collapse', d_echo: 'Every 3rd COLLAPSE of a wave repeats a moment later at {v}% power.', n_glass: 'Glass Core', d_glass: 'COLLAPSE damage x{v}, but the Core also takes x{v} damage.',
+    pvEcho: '+echo', copyBoxTitle: 'Select all, then copy',
+    pvIn: '{k} in range', pvRing: 'ring {a}/8', retry2: '',
+    h_aim: 'Aim at a lane, then click / tap to shoot a block.', h_ring: 'Ring complete! Press COLLAPSE to blast it. Wait until monsters are inside the circle to hit more of them.',
+    h_c0: 'Cyan circle blocks fire lasers down their lane.', h_c1: 'Yellow triangle blocks charge up your next COLLAPSE.', h_c2: 'Green square blocks add shield to the Core.', h_c3: 'Purple diamond blocks slow monsters in their lane.',
+    h_shop: 'Spend coins on cards. Active cards: tap them or press 1-3. Passive cards work by themselves.',
+    nmBoss: 'The Ring Eater had {p}% HP left.', nmWaves: 'Reached wave {w}: {n} more to the boss.', nmBestNew: 'New best wave!', nmBest: 'Best wave: {b}.',
+    nextUnlock: 'Next unlock: {name} - {cost} shards ({short} more).', nextUnlockNow: 'You can unlock {name} now ({cost} shards) in Upgrades.',
+    logCopy: 'COPY LOG', logCopied: 'LOG COPIED!',
+    copy: 'COPY SUMMARY', copied: 'COPIED!', copyPrompt: 'Copy this summary (Ctrl+C):', seedL: 'seed', buildL: 'build',
+    status: 'RUN STATUS', bestWaveL: 'Best wave', runsL: 'Runs', overloadL: 'Max Overload', dailyL: 'Daily',
+    daily: 'DAILY RUN', dailyInfo: 'Daily seed {k}: same map for everyone. Bulwark, no upgrades, starter cards, no Overload, pace 100%, no shot charges.', dailyBest: 'Today best: wave {w}{x}  tries {t}', dailyWon: ' (WON)', dailyRecord: 'DAILY: best wave {w}',
+    overload: 'OVERLOAD', ovDesc: 'Monster HP +{hp}%, speed +{sp}%, +{ex} monsters per wave, shards +{sh}%. Win at your top level to unlock the next.', ovLocked: 'Locked — win at Overload {n} first', ovUnlocked: 'OVERLOAD {n} UNLOCKED!',
+    lvUp: 'LEVEL UP!', shardsGain: 'Shards +{n} (total {t})', levelLabel: 'LV', notSeen: '??? (not encountered yet)', needReq: 'Needs previous node', bought: 'OWNED', pick: 'PICK', selected: 'SELECTED',
+    cl_bulwark: 'Bulwark', cl_striker: 'Striker', cl_tempest: 'Tempest', cld_bulwark: '+30% Core HP, starts with 20 shield.', cld_striker: '+20% COLLAPSE damage, -20% Core HP.', cld_tempest: 'Monsters move at x0.9 speed. Starts with Shock Pulse T1.',
+    lv_hp: '+{v} Core HP', lv_dmg: '+{v}% COLLAPSE damage', lv_coin: '+{v}% coins', lv_cd: '-{v}% launcher cooldown',
+    nd_hp1: '+10 Core HP', nd_sh1: '+10 starting shield', nd_hp2: '+15 Core HP', nd_co1: '+40 starting coins', nd_cm1: '+10% coins', nd_co2: '+60 starting coins', nd_dm1: '+5% COLLAPSE damage', nd_cd1: '-5% launcher cooldown', nd_dm2: '+5% COLLAPSE damage',
+    br_s: 'SURVIVAL', br_e: 'ECONOMY', br_o: 'OFFENSE',
+    d_double: 'Next COLLAPSE deals x{v} damage.', d_surge: 'Next COLLAPSE +{v}% damage.', d_aegis: 'Core is invulnerable for {v}s. Cooldown 45s.',
+    d_rush: '8s: monsters spawn 2x faster, kill coins x{v}. Cooldown 40s.', d_reflect: 'A monster hitting the Core splashes {v}% of your next COLLAPSE damage nearby.',
+    d_siphon: 'Each COLLAPSE heals {v}% of max HP.', d_spread: 'COLLAPSE radius +{v}%.', d_frost: 'All monsters move at x{v} speed.', d_shock: 'Every {v} shots, stun all monsters for 3s.', d_swarm: '',
+  },
+  th: {
+    tagline: 'ยิงบล็อกมาต่อเป็นวงแหวนรอบ Core แล้วกด COLLAPSE เพื่อระเบิดใส่มอนสเตอร์', start: 'เริ่มเกม', settings: 'ตั้งค่า',
+    paused: 'หยุดชั่วคราว', resume: 'เล่นต่อ', quit: 'ออก', back: 'กลับ', lang: 'ภาษา', speed: 'จังหวะเกม', relaxed: 'สบายๆ', normal: 'ปกติ',
+    sound: 'เสียง', redShake: 'ลดการสั่น', redFlash: 'ลดแสงวาบ', shop: 'ร้านการ์ด', nextWave: 'เวฟถัดไป', continue: 'เล่นต่อ (ไม่จำกัด)', retry: 'เล่นอีกรอบ',
+    next: 'ถัดไป', charge: 'ชาร์จ', wave: 'เวฟ', coins: 'เหรียญ', victory: 'ชนะแล้ว!', defeat: 'CORE พังทลาย', collapse: 'COLLAPSE', armed: 'COLLAPSE!',
+    buy: 'ซื้อ', owned: 'มีแล้ว', replace: 'ช่องเต็ม — เลือกใบที่จะแทน:', noCoins: 'เหรียญไม่พอ', active: 'ใช้งาน', passive: 'ติดตัว', yourCards: 'การ์ดของคุณ',
+    ringArmed: 'วงแหวนพร้อม', bossIn: 'บอสมาแล้ว', waveClear: 'ผ่านเวฟ', best: 'เวฟสูงสุด: {w}  เล่นไป: {r} รอบ', hp: 'CORE', shield: 'โล่',
+    endStats: 'ถึงเวฟ {w} · ฆ่า {k} · COLLAPSE {c} ครั้ง · n สูงสุด {n}', build: 'การ์ดที่ใช้', noCards: '(ไม่มีการ์ด)', tier: 'T{t}',
+    n_double: 'Double Strike', n_surge: 'Power Surge', n_aegis: 'Aegis', n_rush: 'Rush', n_reflect: 'Reflect', n_siphon: 'Siphon', n_spread: 'Spread', n_frost: 'Frostbite', n_shock: 'Shock Pulse', n_swarm: 'Send Swarm',
+    hub: 'อัปเกรด', comp: 'สมุดการ์ด', chooseClass: 'เลือกคลาส CORE', shards: 'เศษคริสตัล', unlock: 'ปลดล็อก', locked: 'ล็อก', unlocked: 'ปลดแล้ว', pool: 'พูลการ์ด', tree: 'ต้นไม้อัปเกรด', classes: 'คลาส CORE',
+    chargesLbl: 'ทดลอง: เก็บกระสุนได้ 2 นัด', h_cancel: 'ลากกลับมาที่ Core แล้วปล่อยเพื่อยกเลิกการยิง',
+    n_echo: 'Echo Collapse', d_echo: 'COLLAPSE ครั้งที่ 3 ของทุกเวฟ ระเบิดซ้ำอีกครั้งที่พลัง {v}%', n_glass: 'Glass Core', d_glass: 'ดาเมจ COLLAPSE x{v} แต่ Core ก็รับดาเมจ x{v} เช่นกัน',
+    pvEcho: '+ซ้ำ', copyBoxTitle: 'เลือกทั้งหมดแล้วคัดลอก',
+    pvIn: 'ในรัศมี {k}', pvRing: 'วง {a}/8', retry2: '',
+    h_aim: 'เล็งไปที่ lane แล้วคลิก/แตะเพื่อยิงบล็อก', h_ring: 'วงแหวนครบแล้ว! กด COLLAPSE เพื่อระเบิด รอให้มอนเข้ามาในวงกลมจะโดนหลายตัว',
+    h_c0: 'บล็อกฟ้า (วงกลม) ยิงเลเซอร์ไปตาม lane', h_c1: 'บล็อกเหลือง (สามเหลี่ยม) สะสมพลังให้ COLLAPSE ครั้งถัดไป', h_c2: 'บล็อกเขียว (สี่เหลี่ยม) เพิ่มโล่ให้ Core', h_c3: 'บล็อกม่วง (ข้าวหลามตัด) ทำให้มอนใน lane นั้นช้าลง',
+    h_shop: 'ใช้เหรียญซื้อการ์ด การ์ดใช้งาน: แตะหรือกดเลข 1-3 การ์ดติดตัวทำงานเอง',
+    nmBoss: 'Ring Eater เหลือ HP อีก {p}%', nmWaves: 'ถึงเวฟ {w}: อีก {n} เวฟถึงบอส', nmBestNew: 'เวฟสูงสุดใหม่!', nmBest: 'เวฟสูงสุด: {b}',
+    nextUnlock: 'ปลดล็อกถัดไป: {name} - {cost} เศษคริสตัล (ขาดอีก {short})', nextUnlockNow: 'ปลดล็อก {name} ได้แล้ว ({cost} เศษคริสตัล) ที่หน้าอัปเกรด',
+    logCopy: 'คัดลอกล็อก', logCopied: 'คัดลอกล็อกแล้ว!',
+    copy: 'คัดลอกสรุป', copied: 'คัดลอกแล้ว!', copyPrompt: 'คัดลอกสรุปนี้ (Ctrl+C):', seedL: 'seed', buildL: 'build',
+    status: 'สถานะ', bestWaveL: 'เวฟสูงสุด', runsL: 'เล่นไปแล้ว', overloadL: 'Overload สูงสุด', dailyL: 'ประจำวัน',
+    daily: 'ด่านประจำวัน', dailyInfo: 'seed ประจำวัน {k}: ทุกคนได้แผนที่เดียวกัน ใช้ Bulwark ไม่มีอัปเกรด การ์ดเริ่มต้น ไม่มี Overload จังหวะ 100% ไม่มี shot charges', dailyBest: 'วันนี้ดีที่สุด: เวฟ {w}{x}  เล่น {t} ครั้ง', dailyWon: ' (ชนะ)', dailyRecord: 'ประจำวัน: เวฟสูงสุด {w}',
+    overload: 'OVERLOAD', ovDesc: 'HP มอน +{hp}% เร็วขึ้น +{sp}% มอน +{ex} ตัวต่อ wave เศษคริสตัล +{sh}% ชนะที่เลเวลสูงสุดของคุณเพื่อปลดล็อกระดับถัดไป', ovLocked: 'ล็อก — ชนะที่ Overload {n} ก่อน', ovUnlocked: 'ปลดล็อก OVERLOAD {n}!',
+    lvUp: 'เลเวลอัป!', shardsGain: 'ได้เศษคริสตัล +{n} (รวม {t})', levelLabel: 'LV', notSeen: '??? (ยังไม่เคยเจอ)', needReq: 'ต้องซื้อโหนดก่อนหน้า', bought: 'มีแล้ว', pick: 'เลือก', selected: 'ที่เลือก',
+    cl_bulwark: 'Bulwark', cl_striker: 'Striker', cl_tempest: 'Tempest', cld_bulwark: 'HP Core +30% เริ่มด้วยโล่ 20', cld_striker: 'ดาเมจ COLLAPSE +20% แต่ HP Core -20%', cld_tempest: 'มอนเดินช้าลง x0.9 เริ่มด้วย Shock Pulse T1',
+    lv_hp: 'HP Core +{v}', lv_dmg: 'ดาเมจ COLLAPSE +{v}%', lv_coin: 'เหรียญ +{v}%', lv_cd: 'คูลดาวน์ launcher -{v}%',
+    nd_hp1: 'HP Core +10', nd_sh1: 'โล่เริ่มต้น +10', nd_hp2: 'HP Core +15', nd_co1: 'เหรียญเริ่มต้น +40', nd_cm1: 'เหรียญ +10%', nd_co2: 'เหรียญเริ่มต้น +60', nd_dm1: 'ดาเมจ COLLAPSE +5%', nd_cd1: 'คูลดาวน์ launcher -5%', nd_dm2: 'ดาเมจ COLLAPSE +5%',
+    br_s: 'เอาตัวรอด', br_e: 'เศรษฐกิจ', br_o: 'โจมตี',
+    d_double: 'COLLAPSE ครั้งถัดไป ดาเมจ x{v}', d_surge: 'COLLAPSE ครั้งถัดไป ดาเมจ +{v}%', d_aegis: 'Core อมตะ {v} วินาที (คูลดาวน์ 45 วิ)',
+    d_rush: '8 วิ: มอนลงถี่ 2 เท่า เหรียญจากมอน x{v} (คูลดาวน์ 40 วิ)', d_reflect: 'มอนที่ชน Core สะท้อน {v}% ของดาเมจ COLLAPSE ครั้งถัดไปใส่มอนรอบๆ',
+    d_siphon: 'ทุก COLLAPSE ฮีล {v}% ของ HP สูงสุด', d_spread: 'รัศมี COLLAPSE +{v}%', d_frost: 'มอนทุกตัวเดินช้าลงเหลือ x{v}', d_shock: 'ทุก {v} ครั้งที่ยิง สตั้นมอนทั้งหมด 3 วินาที', d_swarm: '',
+  },
+};
+
+// ============================== SAVE (localStorage, always try/catch) ==============================
+const SAVE_KEY = 'orbita_core_collapse_v1', SAVE_VERSION = 3;
+/** Recursively copy `extra` onto `base`. Unknown keys are kept (maps like nodes/seen), wrong-typed values for known keys are ignored. */
+function deepMerge(base, extra) {
+  if (!extra || typeof extra !== 'object' || Array.isArray(extra)) return base;
+  for (const k of Object.keys(extra)) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+    const b = base[k], e = extra[k];
+    if (b && typeof b === 'object' && !Array.isArray(b)) { if (e && typeof e === 'object' && !Array.isArray(e)) deepMerge(b, e); }
+    else if (b === undefined || typeof b === typeof e) base[k] = e;
+  }
+  return base;
+}
+const SAVE = {
+  data: { version: SAVE_VERSION, settings: { lang: 'th', sound: true, speed: 1, redShake: false, redFlash: false, pixelRes: 360, cls: 'bulwark', overload: 0, charges: false }, meta: { bestWave: 0, runs: 0, shards: 0, classes: { bulwark: true }, cards: { double: true, surge: true, aegis: true, reflect: true, siphon: true, frost: true }, nodes: {}, seen: {}, hints: {}, overloadMax: 0, daily: { key: 0, best: 0, won: false, tries: 0 } } },
+  load() {
+    try {
+      const j = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+      if (j && typeof j === 'object') { deepMerge(this.data.settings, j.settings); deepMerge(this.data.meta, j.meta); }   // older saves (no version / v1, v2) just merge onto the defaults
+      const st = this.data.settings; if (![240, 360, 480].includes(st.pixelRes)) st.pixelRes = 360; if (st.lang !== 'th' && st.lang !== 'en') st.lang = 'th';
+      this.data.version = SAVE_VERSION;
+    } catch (e) { /* storage blocked or corrupt: run with defaults */ }
+  },
+  save() { try { this.data.version = SAVE_VERSION; localStorage.setItem(SAVE_KEY, JSON.stringify(this.data)); } catch (e) { /* ignore */ } },
+};
+if (new URLSearchParams(location.search).get('fresh') === '1') {          // ?fresh=1 = pretend this device has never played (for the next tester); the flag removes itself from the URL
+  try { localStorage.removeItem(SAVE_KEY); localStorage.removeItem('orbita_log_v1'); const u = new URL(location.href); u.searchParams.delete('fresh'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) { /* ignore */ }
+}
+SAVE.load();
+const S = SAVE.data.settings;
+const T = (k, v) => { let s = (STR[S.lang] && STR[S.lang][k]) || STR.en[k] || k; if (v) for (const x in v) s = s.replace('{' + x + '}', v[x]); return s; };
+const cardVal = (id, tier) => { const d = CARDS[id], v = d.vals[tier - 1]; return d.pct ? Math.round(v * 100) : v; };
+const cardDesc = (id, tier) => T('d_' + id, { v: cardVal(id, tier) });
+
+// ============================== RENDERER (the only part that knows Three.js) ==============================
+const P = CONFIG.palette, B = CONFIG.board;
+const RAINBOW = ['#DC2E30', '#D54472', '#AA53A0', '#6A4EA0', '#3855A5', '#3B7DBF', '#70CCD9', '#77C043', '#BBD532', '#F7E814', '#FAA81F', '#F15B23'];   // theme palette
+const hex = (n) => '#' + n.toString(16).padStart(6, '0');
+const Renderer = {};
+Renderer.polar = (lane, r) => { const a = lane * Math.PI / 4; return { x: Math.cos(a) * r, z: Math.sin(a) * r, angle: a }; };
+
+const stage = document.getElementById('stage');
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }); }
+catch (err) { window.__fatal('webgl', err); throw err; }
+renderer.setPixelRatio(1);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+stage.insertBefore(renderer.domElement, stage.firstChild);
+const scene = new THREE.Scene();
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -100, 200);
+const bgRng = mulberry32(7);
+
+const gradientMap = new THREE.DataTexture(new Uint8Array([70, 160, 255]), 3, 1, THREE.RedFormat);
+gradientMap.minFilter = gradientMap.magFilter = THREE.NearestFilter; gradientMap.needsUpdate = true;
+const toon = (o) => new THREE.MeshToonMaterial({ gradientMap, ...o });
+const outlineMat = new THREE.MeshBasicMaterial({ color: P.outline, side: THREE.BackSide });
+const basic = (color, opacity = 1, extra = {}) => new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity >= 1, ...extra });
+
+scene.add(new THREE.AmbientLight(0x8890c8, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(-6, 12, 8); scene.add(sun);
+const coreLight = new THREE.PointLight(P.cyan, 40, 16, 1.5); coreLight.position.set(0, 3, 0); scene.add(coreLight);
+
+function nearestTex(canvas) { const t = new THREE.CanvasTexture(canvas); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; }
+function blobShadow(radius) { const m = new THREE.Mesh(new THREE.CircleGeometry(radius, 16), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.4, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.y = 0.03; return m; }
+
+// ---------- pixel-perfect camera (position + shake snapped to whole texels) ----------
+const camState = { shakeX: 0, shakeY: 0 };
+function updateCamera() {
+  const hw = CONFIG.camera.halfWidth;
+  camera.left = -hw; camera.right = hw; camera.top = hw; camera.bottom = -hw; camera.updateProjectionMatrix();
+  const el = THREE.MathUtils.degToRad(CONFIG.camera.elevationDeg), tgt = new THREE.Vector3(...CONFIG.camera.target);
+  camera.position.copy(tgt).add(new THREE.Vector3(0, Math.sin(el), Math.cos(el)).multiplyScalar(60));
+  camera.lookAt(tgt); camera.updateMatrixWorld();
+  const texel = (2 * hw) / CONFIG.pixelRes;
+  const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+  const px = camera.position.dot(right), py = camera.position.dot(up);
+  camera.position.addScaledVector(right, Math.round(px / texel) * texel - px + Math.round(camState.shakeX) * texel);
+  camera.position.addScaledVector(up, Math.round(py / texel) * texel - py + Math.round(camState.shakeY) * texel);
+  camera.updateMatrixWorld();
+}
+function setPixelRes(n) { CONFIG.pixelRes = S.pixelRes = n; renderer.setSize(n, n, false); updateCamera(); }
+
+// ---------- background ----------
+const bgCanvas = document.createElement('canvas'); bgCanvas.width = bgCanvas.height = 128;
+{
+  const c = bgCanvas.getContext('2d'); c.fillStyle = '#080A18'; c.fillRect(0, 0, 128, 128);
+  for (const [col, x, y, r] of [['#6A4EA0', 30, 30, 48], ['#3855A5', 100, 90, 52], ['#AA53A0', 95, 18, 32], ['#3B7DBF', 20, 105, 30], ['#F15B23', 120, 120, 18]]) {
+    const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, col + '70'); g.addColorStop(1, col + '00'); c.fillStyle = g; c.fillRect(0, 0, 128, 128);
+  }
+  for (let i = 0; i < 90; i++) { c.fillStyle = bgRng() > 0.85 ? '#ffffff' : '#7b86c0'; c.fillRect(Math.floor(bgRng() * 128), Math.floor(bgRng() * 128), 1, 1); }
+}
+const bgTex = nearestTex(bgCanvas); bgTex.wrapS = bgTex.wrapT = THREE.RepeatWrapping; scene.background = bgTex;
+
+// ---------- arena ----------
+(function buildArena() {
+  const SZ = 256, c = document.createElement('canvas'); c.width = c.height = SZ;
+  const g = c.getContext('2d'), k = (SZ / 2) / B.arenaRadius, mid = SZ / 2;
+  g.fillStyle = hex(P.floor); g.fillRect(0, 0, SZ, SZ); g.lineWidth = 1;
+  B.layerRadius.forEach(r => {
+    g.fillStyle = '#141B42'; g.beginPath(); g.arc(mid, mid, (r + 0.8) * k, 0, 7); g.arc(mid, mid, (r - 0.8) * k, 0, 7, true); g.fill('evenodd');
+    g.strokeStyle = '#2d4080'; g.beginPath(); g.arc(mid, mid, (r + 0.8) * k, 0, 7); g.stroke(); g.beginPath(); g.arc(mid, mid, (r - 0.8) * k, 0, 7); g.stroke();
+  });
+  const RB = ['#DC2E30', '#F15B23', '#FAA81F', '#F7E814', '#77C043', '#70CCD9', '#3B7DBF', '#AA53A0']; g.globalAlpha = 0.55;
+  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.strokeStyle = RB[i]; g.beginPath(); g.moveTo(mid + Math.cos(a) * 1.6 * k, mid + Math.sin(a) * 1.6 * k); g.lineTo(mid + Math.cos(a) * 10.6 * k, mid + Math.sin(a) * 10.6 * k); g.stroke(); }
+  g.globalAlpha = 1;                                           // outer rim = rainbow segments
+  for (let i = 0; i < 12; i++) { g.strokeStyle = RAINBOW[i]; g.beginPath(); g.arc(mid, mid, 10.5 * k, i * Math.PI / 6, (i + 1) * Math.PI / 6 + 0.02); g.stroke(); }
+  g.fillStyle = '#0a2a44'; g.beginPath(); g.arc(mid, mid, 1.9 * k, 0, 7); g.fill();
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(B.arenaRadius, B.arenaRadius, 0.8, 48), [basic(0x080a1a), new THREE.MeshBasicMaterial({ map: nearestTex(c) }), basic(0x080a1a)]);
+  m.position.y = -0.4; scene.add(m);
+})();
+
+// ---------- voxel models ----------
+const VOX = { p: P.monster, P: P.monsterDark, y: P.yellow, w: P.white, k: P.black, g: P.steel, d: P.coreDark, C: P.cyan, c: P.coreLight };
+const sq = (n, ch, cut) => Array.from({ length: n }, (_, y) => Array.from({ length: n }, (_, x) => (cut && (x === 0 || x === n - 1) && (y === 0 || y === n - 1)) ? '.' : ch).join(''));
+const pad = (rows, n) => { const o = (n - rows.length) / 2, e = '.'.repeat(n); return Array.from({ length: n }, (_, y) => { const r = rows[y - o]; return r === undefined ? e : '.'.repeat(o) + r + '.'.repeat(o); }); };
+const ringLayer = (n, ro, ri, ch) => Array.from({ length: n }, (_, y) => Array.from({ length: n }, (_, x) => { const d = Math.hypot(x - (n - 1) / 2, y - (n - 1) / 2); return d <= ro && d >= ri ? ch : '.'; }).join(''));
+const MODELS = {
+  core: [sq(7, 'd', true), pad(sq(5, 'd'), 7), pad(sq(5, 'C'), 7), [".CCCCC.", "CCCCCCC", "CCcccCC", "CCcccCC", "CCcccCC", "CCCCCCC", ".CCCCC."], sq(7, 'c', true), pad(sq(5, 'C'), 7), pad(sq(5, 'c'), 7), pad(sq(3, 'c'), 7), pad(sq(1, 'w'), 7)],
+  grunt: [[".....", ".P.P.", ".....", ".P.P.", "....."], [".ppp.", "ppppp", "ppppp", "ppppp", ".ppp."], [".ypy.", "ppppp", "ppppp", "ppppp", ".ppp."], [".....", ".y.y.", "..y..", ".y.y.", "....."]],
+  runner: [["...", "P.P", "...", "...", "P.P", "...", "..."], [".p.", "ppp", "ppp", "ppp", "ppp", ".p.", "..."], [".y.", ".p.", "ppp", "ppp", ".p.", ".p.", ".P."], ["...", "...", ".y.", ".y.", ".y.", "...", "..."]],
+  tank: [[".g...g.", "gg...gg", "gg...gg", "gg...gg", "gg...gg", "gg...gg", ".g...g."], [".ppppp.", "gpppppg", "gpppppg", "gpppppg", "gpppppg", "gpppppg", ".ppppp."], [".PyyyP.", "PpppppP", "PpppppP", "PpppppP", "PpppppP", "PpppppP", ".PPPPP."], ["...g...", "..ggg..", ".ggggg.", ".gggkg.", ".ggggg.", "..ggg..", "......."], [".......", ".......", "..ggg..", "..gyg..", "..ggg..", ".......", "......."]],
+  boss: [ringLayer(11, 5.4, 3.2, 'g'), ringLayer(11, 5.4, 2.6, 'p'), ringLayer(11, 5.4, 2.6, 'P'), ringLayer(11, 5.0, 3.2, 'p'), ringLayer(11, 5.0, 4.0, 'y')],
+};
+function buildVoxelModel(name, vs, emissive, shuffle) {
+  const layers = MODELS[name], cells = [], has = new Set();
+  layers.forEach((rows, z) => rows.forEach((row, r) => [...row].forEach((ch, x) => { if (ch !== '.') { cells.push({ x, y: z, r, ch, w: row.length, d: rows.length }); has.add(x + ',' + z + ',' + r); } })));
+  const exposed = (c) => [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].some(([dx, dy, dz]) => !has.has((c.x + dx) + ',' + (c.y + dy) + ',' + (c.r + dz)));
+  const inner = cells.filter(c => !exposed(c)), outer = cells.filter(exposed);
+  if (shuffle) for (let i = outer.length - 1; i > 0; i--) { const j = Math.floor(bgRng() * (i + 1)); [outer[i], outer[j]] = [outer[j], outer[i]]; }
+  const ordered = inner.concat(outer), geo = new THREE.BoxGeometry(vs, vs, vs);
+  const mesh = new THREE.InstancedMesh(geo, toon({ emissive, emissiveIntensity: 1 }), ordered.length), hull = new THREE.InstancedMesh(geo, outlineMat, ordered.length);
+  const m = new THREE.Matrix4(), col = new THREE.Color(), q = new THREE.Quaternion();
+  ordered.forEach((c, i) => {
+    const pos = new THREE.Vector3((c.x - (c.w - 1) / 2) * vs, (c.y + 0.5) * vs, (c.r - (c.d - 1) / 2) * vs);
+    mesh.setMatrixAt(i, m.compose(pos, q, new THREE.Vector3(1, 1, 1))); hull.setMatrixAt(i, m.compose(pos, q, new THREE.Vector3(1.22, 1.22, 1.22))); mesh.setColorAt(i, col.set(VOX[c.ch]));
+  });
+  const group = new THREE.Group(); group.add(mesh, hull);
+  return { group, mesh, hull, total: ordered.length, exposed: outer.length };
+}
+
+// ---------- Core + shield dome ----------
+const coreWrap = new THREE.Group(); scene.add(coreWrap);
+const core = buildVoxelModel('core', CONFIG.coreVoxel, 0x0a3a48, true); coreWrap.add(core.group, blobShadow(1.9));
+const domeGeo = new THREE.IcosahedronGeometry(2.2, 1);
+const dome = new THREE.Mesh(domeGeo, new THREE.MeshBasicMaterial({ color: P.green, transparent: true, opacity: 0.1, depthWrite: false }));
+const domeWire = new THREE.LineSegments(new THREE.EdgesGeometry(domeGeo), new THREE.LineBasicMaterial({ color: P.green, transparent: true, opacity: 0.4 }));
+dome.position.y = domeWire.position.y = 1.2; scene.add(dome, domeWire);
+
+// ---------- blocks (cube + upright pixel-glyph decal: ○ △ □ ◇) ----------
+const GLYPHS = [
+  ["..####..", ".######.", "##....##", "##....##", "##....##", "##....##", ".######.", "..####.."],
+  ["...##...", "...##...", "..####..", "..####..", ".######.", ".######.", "########", "########"],
+  ["########", "########", "##....##", "##....##", "##....##", "##....##", "########", "########"],
+  ["...##...", "..####..", ".######.", "########", "########", ".######.", "..####..", "...##..."],
+];
+function glyphCanvas(i, fg, bg, size) {
+  const c = document.createElement('canvas'); c.width = c.height = size || 8; const g = c.getContext('2d');
+  g.fillStyle = bg || hex(P[BLOCK_COLORS[i]]); g.fillRect(0, 0, 8, 8); g.fillStyle = fg || '#0B0E1F';
+  GLYPHS[i].forEach((row, y) => [...row].forEach((ch, x) => { if (ch === '#') g.fillRect(x, y, 1, 1); })); return c;
+}
+const glyphDecals = BLOCK_COLORS.map((_, i) => new THREE.MeshBasicMaterial({ map: nearestTex(glyphCanvas(i)) }));
+const blockMats = BLOCK_COLORS.map((n) => toon({ color: P[n], emissive: P[n], emissiveIntensity: 0.5 }));
+const ghostMats = BLOCK_COLORS.map((n) => new THREE.MeshBasicMaterial({ color: P[n], transparent: true, opacity: 0.45, depthWrite: false }));
+const blockGeo = new THREE.BoxGeometry(B.blockDepth, B.blockHeight, B.blockWidth), blockHullGeo = new THREE.BoxGeometry(B.blockDepth * 1.06, B.blockHeight * 1.12, B.blockWidth * 1.06);
+const decalGeo = new THREE.PlaneGeometry(1.05, 1.05).rotateX(-Math.PI / 2);
+const slots = Array.from({ length: 8 }, (_, lane) => Array.from({ length: 4 }, (_, layer) => {
+  const mesh = new THREE.Mesh(blockGeo, blockMats[0]), hull = new THREE.Mesh(blockHullGeo, outlineMat), decal = new THREE.Mesh(decalGeo, glyphDecals[0]), sh = blobShadow(0.95);
+  mesh.rotation.y = hull.rotation.y = -lane * Math.PI / 4; mesh.position.y = hull.position.y = B.blockHeight / 2; decal.position.y = B.blockHeight + 0.02;
+  const s = { mesh, hull, decal, sh, fall: 0, fly: 0, vis: false }; scene.add(mesh, hull, decal, sh); return s;
+}));
+const armedRings = B.layerRadius.map((r) => { const m = new THREE.Mesh(new THREE.RingGeometry(r - 0.85, r + 0.85, 48).rotateX(-Math.PI / 2), basic(0xffffff, 0.3)); m.position.y = 0.06; m.visible = false; scene.add(m); return m; });
+
+// aim highlight + launcher + ghost block
+const aimStrip = new THREE.Mesh(new THREE.PlaneGeometry(8.4, 2.0).rotateX(-Math.PI / 2), basic(0xffffff, 0.16)); aimStrip.position.y = 0.07; scene.add(aimStrip);
+const launcher = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.9, 1.3), toon({ color: P.steel, emissive: 0x20284a })); scene.add(launcher);
+const launcherHull = new THREE.Mesh(new THREE.BoxGeometry(1.45, 1.05, 1.45), outlineMat); scene.add(launcherHull);
+const ghost = new THREE.Mesh(blockGeo, ghostMats[0]); ghost.position.y = B.blockHeight / 2; scene.add(ghost);
+// collapse radius hint ring + shockwave
+const radiusRing = new THREE.Mesh(new THREE.RingGeometry(0.985, 1, 64).rotateX(-Math.PI / 2), basic(0xffffff, 0.22)); radiusRing.position.y = 0.08; scene.add(radiusRing);
+const shockMat = basic(0xffffff, 0.9), shockRing = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 64).rotateX(-Math.PI / 2), shockMat), shockDisc = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), basic(0xffffff, 0.2));
+shockRing.position.y = shockDisc.position.y = 0.1; shockRing.visible = shockDisc.visible = false; scene.add(shockRing, shockDisc);
+const cancelRing = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 40).rotateX(-Math.PI / 2), basic(0xff3355, 0.4));   // shown while a finger is down: finish inside it to cancel
+cancelRing.position.y = 0.09; cancelRing.visible = false; scene.add(cancelRing);
+const shock = { t: -1, R: 6, dur: 0.55 };
+// spawn telegraph: the NEXT monster's entry point is announced a couple of seconds ahead (the game decides it first, so it is always true)
+const TELE_COL = { grunt: P.monster, runner: 0xF15B23, tank: 0x3B7DBF, boss: 0xF7E814 };
+const tele = new THREE.Group(), teleRing = new THREE.Mesh(new THREE.RingGeometry(0.6, 1, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false })),
+  teleArrow = new THREE.Mesh(new THREE.CircleGeometry(0.55, 3).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false }));
+tele.add(teleRing, teleArrow); tele.position.y = 0.12; tele.visible = false; scene.add(tele);
+
+// laser beams (pool)
+const beams = Array.from({ length: 16 }, () => { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 0.14, 0.14), basic(P.cyan)); m.visible = false; scene.add(m); return { m, t: 0 }; });
+function fireBeam(a, b, color) {
+  const bm = beams.find(x => x.t <= 0) || beams[0]; bm.t = 0.12; bm.m.material.color.setHex(color);
+  const len = Math.hypot(b.x - a.x, b.z - a.z); bm.m.scale.set(len, 1, 1); bm.m.position.set((a.x + b.x) / 2, 0.9, (a.z + b.z) / 2); bm.m.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x); bm.m.visible = true;
+}
+
+// particles: cubes in one InstancedMesh, hard cap 300
+const MAXP = 300, pGeo = new THREE.BoxGeometry(0.2, 0.2, 0.2);
+const pMesh = new THREE.InstancedMesh(pGeo, new THREE.MeshBasicMaterial(), MAXP); pMesh.frustumCulled = false; scene.add(pMesh);
+const parts = Array.from({ length: MAXP }, () => ({ life: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s: 1, max: 1 })); let pIdx = 0;
+const _m = new THREE.Matrix4(), _c = new THREE.Color(), _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
+for (let i = 0; i < MAXP; i++) { pMesh.setMatrixAt(i, _m.makeScale(0, 0, 0)); pMesh.setColorAt(i, _c.set(0xffffff)); }
+function burst(x, y, z, color, n, speed, life, size = 1) {
+  for (let i = 0; i < n; i++) {
+    const p = parts[pIdx]; pIdx = (pIdx + 1) % MAXP;
+    const a = Math.random() * 6.283, up = Math.random();
+    p.x = x; p.y = y; p.z = z; p.vx = Math.cos(a) * speed * (0.3 + Math.random()); p.vz = Math.sin(a) * speed * (0.3 + Math.random()); p.vy = speed * (0.4 + up);
+    p.life = p.max = life * (0.6 + Math.random() * 0.6); p.s = size; pMesh.setColorAt(parts.indexOf(p), _c.set(color));
+  }
+  pMesh.instanceColor.needsUpdate = true;
+}
+function updateParticles(dt) {
+  for (let i = 0; i < MAXP; i++) {
+    const p = parts[i];
+    if (p.life <= 0) { if (p.s !== 0) { p.s = 0; pMesh.setMatrixAt(i, _m.makeScale(0, 0, 0)); } continue; }
+    p.life -= dt; p.vy -= 18 * dt; p.x += p.vx * dt; p.y = Math.max(0.1, p.y + p.vy * dt); p.z += p.vz * dt;
+    const k = Math.max(0, p.life / p.max), sc = p.s * (0.4 + k * 0.8);
+    pMesh.setMatrixAt(i, _m.compose(_v.set(p.x, p.y, p.z), _q, _s.set(sc, sc, sc)));
+  }
+  pMesh.instanceMatrix.needsUpdate = true;
+}
+
+// monsters (views are pooled per type so we don't rebuild voxel meshes constantly)
+const monViews = new Map(), monPool = { grunt: [], runner: [], tank: [], boss: [] };
+const nums = document.getElementById('nums');
+function getMonView(m) {
+  let v = monPool[m.type].pop();
+  if (!v) {
+    const vs = m.boss ? CONFIG.bossVoxel : CONFIG.monsterVoxel, model = buildVoxelModel(m.type, vs, 0x40101f, false), wrap = new THREE.Group();
+    wrap.add(model.group, blobShadow(m.boss ? 3.6 : m.type === 'tank' ? 1.5 : m.type === 'runner' ? 0.8 : 1.0)); scene.add(wrap);
+    const bar = document.createElement('div'); bar.className = 'mhp'; bar.innerHTML = '<i></i>'; nums.appendChild(bar);
+    v = { wrap, model, bar, flash: 0, type: m.type };
+  }
+  v.wrap.visible = true; v.model.group.rotation.y = Math.PI / 2 - m.ang; v.flash = 0; v.model.mesh.material.emissive.setHex(0x40101f); v.bar.style.display = 'none';
+  return v;
+}
+function releaseMonView(id) { const v = monViews.get(id); if (!v) return; v.wrap.visible = false; v.bar.style.display = 'none'; monPool[v.type].push(v); monViews.delete(id); }
+
+// pointer -> lane (raycast onto the floor plane)
+const ray = new THREE.Raycaster(), floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), _hit = new THREE.Vector3();
+Renderer.pointerToLane = (cx, cy) => {
+  const r = renderer.domElement.getBoundingClientRect();
+  ray.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), camera);
+  if (!ray.ray.intersectPlane(floorPlane, _hit)) return null;
+  Renderer.lastDist = Math.hypot(_hit.x, _hit.z);
+  return ((Math.round(Math.atan2(_hit.z, _hit.x) / (Math.PI / 4)) % 8) + 8) % 8;
+};
+const proj = new THREE.Vector3();
+Renderer.toScreen = (x, y, z) => { proj.set(x, y, z).project(camera); return { x: (proj.x * 0.5 + 0.5) * stage.clientWidth, y: (-proj.y * 0.5 + 0.5) * stage.clientHeight }; };
+
+/** Sync the 3D scene to game state G. `t` = real seconds, `dt` = real frame time. */
+let lastStep = -1;
+Renderer.sync = function (G, t, dt) {
+  const fps = CONFIG.animFps, stepN = Math.floor(t * fps), newStep = stepN !== lastStep; lastStep = stepN;
+  // core
+  coreWrap.position.y = (stepN % 8 < 4 ? 0 : 1) * CONFIG.coreVoxel;
+  const removed = Math.round((1 - G.coreHp / G.coreMax) * core.exposed * 0.7); core.mesh.count = core.hull.count = core.total - removed;
+  const hpF = G.coreHp / G.coreMax; coreLight.color.setHex(hpF > 0.6 ? P.cyan : hpF > 0.3 ? P.yellow : P.monster);
+  const sh = G.shield > 0, aeg = G.aegisT > 0, pulse = stepN % 6 < 3;
+  dome.visible = domeWire.visible = sh || aeg;
+  const col = aeg ? P.yellow : P.green; dome.material.color.setHex(col); domeWire.material.color.setHex(col);
+  dome.material.opacity = (aeg ? 0.22 : 0.08 + 0.1 * Math.min(1, G.shield / 40)) + (pulse ? 0 : 0.06); domeWire.material.opacity = aeg ? (pulse ? 0.9 : 0.5) : 0.25 + 0.3 * Math.min(1, G.shield / 40);
+  // blocks
+  const minLen = Math.min(...G.board.map(l => l.length));
+  for (let l = 0; l < 8; l++) for (let k = 0; k < 4; k++) {
+    const s = slots[l][k], cell = G.board[l][k];
+    if (!cell) { if (s.vis) { s.vis = false; s.mesh.visible = s.hull.visible = s.decal.visible = s.sh.visible = false; } continue; }
+    if (!s.vis) { s.vis = true; s.mesh.visible = s.decal.visible = s.sh.visible = true; }
+    s.hull.visible = CONFIG.outline;
+    s.mesh.material = blockMats[cell.c]; s.decal.material = glyphDecals[cell.c];
+    if (newStep && s.fall > 0) s.fall = Math.max(0, s.fall - 0.4);            // stepped fall-in
+    if (s.fly > 0) s.fly = Math.max(0, s.fly - 30 * dt);
+    const p = Renderer.polar(l, B.layerRadius[k] + s.fall + s.fly);
+    s.mesh.position.x = s.hull.position.x = s.decal.position.x = s.sh.position.x = p.x; s.mesh.position.z = s.hull.position.z = s.decal.position.z = s.sh.position.z = p.z;
+  }
+  armedRings.forEach((m, k) => { m.visible = k < minLen && G.phase === 'run'; m.material.opacity = pulse ? 0.34 : 0.14; });
+  // aim, launcher, ghost
+  const lane = G.aimLane, len = G.board[lane].length, ap = Renderer.polar(lane, 5.8), lp = Renderer.polar(lane, 10.0);
+  aimStrip.visible = G.phase === 'run'; aimStrip.position.set(ap.x, 0.07, ap.z); aimStrip.rotation.y = -ap.angle; aimStrip.material.opacity = (G.launcherCd > 0 ? 0.08 : 0.2) + (pulse ? 0 : 0.05) + (Renderer.cancel ? 0.2 : 0); aimStrip.material.color.setHex(Renderer.cancel ? 0xff3355 : 0xffffff);
+  cancelRing.visible = !!Renderer.cancelShow; if (cancelRing.visible) { cancelRing.scale.set(CANCEL_R, 1, CANCEL_R); cancelRing.material.opacity = Renderer.cancel ? 0.85 : 0.4; }
+  { const ns = G.nextSpawn, show = G.phase === 'run' && ns && G.spawnTimer <= CONFIG.game.telegraphLead + 1e-6; tele.visible = !!show;
+    if (show) { const k = Math.max(0, G.spawnTimer / CONFIG.game.telegraphLead), big = ns.type === 'boss' ? 1.8 : 1, sc = big * (0.75 + 0.75 * k);
+      tele.position.set(Math.cos(ns.ang) * 10.1, 0.12, Math.sin(ns.ang) * 10.1); tele.rotation.y = Math.PI - ns.ang; tele.scale.set(sc, 1, sc);
+      const col = TELE_COL[ns.type] || 0xffffff, op = k < 0.35 ? (stepN % 2 ? 0.95 : 0.4) : 0.9; teleRing.material.color.setHex(col); teleArrow.material.color.setHex(col); teleRing.material.opacity = teleArrow.material.opacity = op; } }
+  launcher.position.set(lp.x, 0.45, lp.z); launcher.rotation.y = launcherHull.rotation.y = -ap.angle; launcherHull.position.copy(launcher.position);
+  launcher.material.emissive.setHex(G.launcherCd > 0 ? 0x101426 : P[BLOCK_COLORS[G.next[0]]] & 0x3f3f3f);
+  ghost.visible = G.phase === 'run' && len < 4; if (ghost.visible) { const gp = Renderer.polar(lane, B.layerRadius[len]); ghost.position.x = gp.x; ghost.position.z = gp.z; ghost.rotation.y = -gp.angle; ghost.material = ghostMats[G.next[0]]; }
+  // radius hint
+  const R = collapseRadius(G); radiusRing.visible = G.phase === 'run'; radiusRing.scale.set(R, 1, R); radiusRing.material.opacity = boardMin(G) >= 1 ? (G.monsters.some(m => m.r <= R) ? 0.9 : 0.5) : 0.2;
+  // shockwave
+  if (shock.t >= 0) {
+    shock.t += dt; const k = shock.t / shock.dur;
+    if (k >= 1) { shock.t = -1; shockRing.visible = shockDisc.visible = false; }
+    else { const r = Math.max(0.1, shock.R * Math.min(1, k * 1.15)); shockRing.visible = shockDisc.visible = true; shockRing.scale.set(r, 1, r); shockDisc.scale.set(r, 1, r); shockMat.opacity = 1 - k; shockDisc.material.opacity = 0.25 * (1 - k); }
+  }
+  beams.forEach(b => { if (b.t > 0) { b.t -= dt; if (b.t <= 0) b.m.visible = false; } });
+  // monsters
+  const seen = new Set();
+  for (const m of G.monsters) {
+    seen.add(m.id);
+    let v = monViews.get(m.id); if (!v) { v = getMonView(m); monViews.set(m.id, v); }
+    const p = monPos(m), hop = m.stun > 0 ? 0 : ((stepN + m.id * 2) % 4 < 2 ? 0 : 1) * CONFIG.monsterVoxel * 0.6;
+    v.wrap.position.set(p.x, hop, p.z);
+    if (v.flash > 0) { v.flash -= dt; v.model.mesh.material.emissive.setHex(v.flash > 0 ? 0xffffff : (m.stun > 0 ? 0x2040a0 : 0x40101f)); }
+    else if (newStep) v.model.mesh.material.emissive.setHex(m.stun > 0 ? 0x2040a0 : 0x40101f);
+    v.model.hull.visible = CONFIG.outline;
+    if (m.hp < m.maxHp && !m.boss) { const sp = Renderer.toScreen(p.x, 2.4, p.z); v.bar.style.display = 'block'; v.bar.style.left = sp.x + 'px'; v.bar.style.top = sp.y + 'px'; v.bar.firstChild.style.width = Math.max(0, m.hp / m.maxHp * 100) + '%'; }
+  }
+  for (const id of [...monViews.keys()]) if (!seen.has(id)) releaseMonView(id);
+  bgTex.offset.x = (stepN * 0.0008) % 1; bgTex.offset.y = (stepN * 0.0003) % 1; bgTex.updateMatrix();
+  updateParticles(dt);
+};
+
+// ============================== AUDIO (WebAudio synth; starts on first click) ==============================
+const Sound = {
+  ctx: null, master: null, last: {},
+  init() { if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; } try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); this.master = this.ctx.createGain(); this.master.gain.value = S.sound ? 0.35 : 0; this.master.connect(this.ctx.destination); } catch (e) { this.ctx = null; } },
+  setOn(on) { if (this.master) this.master.gain.value = on ? 0.35 : 0; },
+  tone(f, dur, type = 'square', vol = 0.3, slide = 0, delay = 0) {
+    if (!this.ctx) return; const c = this.ctx, o = c.createOscillator(), g = c.createGain(), t0 = c.currentTime + delay;
+    o.type = type; o.frequency.setValueAtTime(f, t0); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, f + slide), t0 + dur);
+    g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + dur); o.connect(g); g.connect(this.master); o.start(t0); o.stop(t0 + dur + 0.02);
+  },
+  noise(dur, vol = 0.3, freq = 800) {
+    if (!this.ctx) return; const c = this.ctx, n = Math.floor(c.sampleRate * dur), buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = buf; f.type = 'lowpass'; f.frequency.value = freq; g.gain.value = vol; s.connect(f); f.connect(g); g.connect(this.master); s.start();
+  },
+  play(name, arg = 1) {
+    if (!this.ctx || !S.sound) return; const now = performance.now(); if (this.last[name] && now - this.last[name] < 45) return; this.last[name] = now;
+    switch (name) {
+      case 'shoot': this.tone(420, 0.08, 'square', 0.18, 300); break;
+      case 'ring': [523, 659, 784].forEach((f, i) => this.tone(f, 0.12, 'triangle', 0.25, 0, i * 0.07)); break;
+      case 'collapse': this.noise(0.6, 0.5, 500 + arg * 150); this.tone(70 * (1 + 0.14 * arg), 0.7, 'sawtooth', 0.4, -40); this.tone(300 * (1 + 0.1 * arg), 0.4, 'square', 0.15, 400); break;
+      case 'laser': this.tone(900, 0.05, 'sawtooth', 0.05, -500); break;
+      case 'hit': this.noise(0.05, 0.15, 2500); break;
+      case 'kill': this.tone(300, 0.15, 'square', 0.2, -200); this.tone(900, 0.06, 'triangle', 0.15, 0, 0.1); break;
+      case 'coreHit': this.noise(0.25, 0.5, 400); this.tone(110, 0.3, 'sawtooth', 0.35, -60); break;
+      case 'buy': this.tone(660, 0.08, 'square', 0.2); this.tone(990, 0.12, 'square', 0.2, 0, 0.08); break;
+      case 'wave': [262, 330, 392, 523].forEach((f, i) => this.tone(f, 0.14, 'square', 0.18, 0, i * 0.09)); break;
+      case 'card': this.tone(500, 0.2, 'triangle', 0.3, 500); break;
+      case 'shock': this.tone(1200, 0.4, 'sawtooth', 0.15, -1000); break;
+      case 'lose': [330, 262, 196, 131].forEach((f, i) => this.tone(f, 0.3, 'sawtooth', 0.25, 0, i * 0.18)); break;
+      case 'win': [392, 523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.2, 'triangle', 0.3, 0, i * 0.12)); break;
+    }
+  },
+};
+
+// ============================== UI / HUD ==============================
+const $ = (id) => document.getElementById(id);
+const ui = { pDown: false, cancel: false, hintT: 0, hintId: null, runStartMs: 0, screen: 'title', hitstop: 0, speedDebug: 1, shake: 0, lastHud: {}, pending: null, G: null, bestShown: false };
+const URL_PARAMS = new URLSearchParams(location.search);
+const URL_SEED = /^-?\d+$/.test((URL_PARAMS.get('seed') || '').trim()) ? (parseInt(URL_PARAMS.get('seed'), 10) | 0) : null;   // ?seed=123 -> seed of normal runs (daily still uses dailyKey)
+const randomSeed = () => Math.floor(Math.random() * 1e6) + 1;
+let G = newGame(URL_SEED !== null ? URL_SEED : randomSeed());
+const dbgParam = new URLSearchParams(location.search).get('debug') === '1';
+
+function showScreen(name) { ui.screen = name; if (name === 'title' && typeof applyLangLight === 'function') applyLangLight(); document.querySelectorAll('.screen').forEach(s => s.classList.toggle('show', s.id === 'sc-' + name)); }
+function applyLang() {
+  document.documentElement.lang = S.lang;
+  document.querySelectorAll('[data-i18n]').forEach(e => { e.textContent = T(e.dataset.i18n); });
+  document.querySelectorAll('[data-lang]').forEach(b => b.classList.toggle('on', b.dataset.lang === S.lang));
+  $('setPace').value = S.speed; $('paceVal').textContent = Math.round(S.speed * 100) + '%'; $('setCharges').checked = !!S.charges;
+  document.querySelectorAll('.screen [data-res]').forEach(b => b.classList.toggle('on', +b.dataset.res === S.pixelRes));
+  $('setSound').checked = S.sound; $('setShake').checked = S.redShake; $('setFlash').checked = S.redFlash;
+  $('bestLine').textContent = bestText();
+  ui.lastHud = {}; renderCards(); renderShop();
+}
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.remove('go'); void t.offsetWidth; t.classList.add('go'); }
+function floatNum(text, x, z, cls = '', y = 1.2) {
+  const p = Renderer.toScreen(x, y, z), d = document.createElement('div'); d.className = 'dn ' + cls; d.textContent = text; d.style.left = p.x + 'px'; d.style.top = p.y + 'px';
+  d.addEventListener('animationend', () => d.remove()); nums.appendChild(d); while (nums.querySelectorAll('.dn').length > 40) nums.querySelector('.dn').remove();
+}
+function glyphTo(canvas, i) { const g = canvas.getContext('2d'); g.clearRect(0, 0, 8, 8); g.drawImage(glyphCanvas(i), 0, 0); }
+
+
+// ---------- pixel-art card icons, drawn entirely by code (24x24 sprite + 32x32 glowing plate), cached as data URLs ----------
+const ICON_TINT = { echo: '#AA53A0', glass: '#70CCD9', double: '#F7E814', surge: '#FAA81F', aegis: '#3B7DBF', rush: '#77C043', reflect: '#70CCD9', siphon: '#DC2E30', spread: '#AA53A0', frost: '#3B7DBF', shock: '#6A4EA0', swarm: '#F15B23', unknown: '#3855A5' };
+function drawIconSprite(id) {
+  const N = 24, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d');
+  const P = (x, y, col) => { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), 1, 1); };
+  const L = (x0, y0, x1, y1, col, w = 1) => { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)); g.fillStyle = col; for (let i = 0; i <= n; i++) { const t = n ? i / n : 0; g.fillRect(Math.round(x0 + (x1 - x0) * t - (w - 1) / 2), Math.round(y0 + (y1 - y0) * t - (w - 1) / 2), w, w); } };
+  const D = (cx, cy, r, col) => { for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (x * x + y * y <= r * r + 0.5) P(cx + x, cy + y, col); };
+  const RG = (cx, cy, r, col, th = 1) => { for (let y = -r - 1; y <= r + 1; y++) for (let x = -r - 1; x <= r + 1; x++) { const d = Math.hypot(x, y); if (d <= r + 0.5 && d >= r + 0.5 - th) P(cx + x, cy + y, col); } };
+  const poly = (pts, col) => { for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let ins = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, yi] = pts[i], [xj, yj] = pts[j]; if (((yi > y + 0.5) !== (yj > y + 0.5)) && (x + 0.5 < (xj - xi) * (y + 0.5 - yi) / (yj - yi) + xi)) ins = !ins; } if (ins) P(x, y, col); } };
+  const bolt = (ox, oy, k) => [[10, 2], [4, 13], [10, 13], [7, 22], [18, 9], [12, 9], [15, 2]].map(([x, y]) => [x * k + ox, y * k + oy]);
+  if (id === 'double') { poly(bolt(-3, 1, 0.9), '#FAA81F'); poly(bolt(4, 2, 0.9), '#F7E814'); L(8, 4, 5, 9, '#fff'); L(15, 6, 13, 10, '#fff'); }
+  else if (id === 'surge') { poly([[12, 2], [21, 12], [15, 12], [15, 21], [9, 21], [9, 12], [3, 12]], '#F15B23'); poly([[12, 5], [18, 12], [13.5, 12], [13.5, 19], [10.5, 19], [10.5, 12], [6, 12]], '#F7E814'); L(11, 7, 8, 11, '#fff'); P(3, 4, '#fff'); P(20, 5, '#fff'); P(21, 18, '#FAA81F'); P(2, 17, '#FAA81F'); }
+  else if (id === 'aegis') { poly([[12, 2], [21, 5], [21, 12], [18, 18], [12, 22], [6, 18], [3, 12], [3, 5]], '#3855A5'); poly([[12, 4], [19, 6.5], [19, 12], [16.5, 16.5], [12, 20], [7.5, 16.5], [5, 12], [5, 6.5]], '#70CCD9'); L(12, 7, 12, 17, '#F7E814', 2); L(8, 12, 16, 12, '#F7E814', 2); L(7, 7, 7, 12, '#fff'); }
+  else if (id === 'rush') { ['#BBD532', '#77C043', '#3d9a30'].forEach((col, i) => { L(2 + i * 6, 4, 8 + i * 6, 12, col, 3); L(8 + i * 6, 12, 2 + i * 6, 20, col, 3); }); L(2, 4, 5, 8, '#f4ffd0'); }
+  else if (id === 'reflect') { poly([[12, 2], [20, 7], [20, 17], [12, 22], [4, 17], [4, 7]], '#3855A5'); poly([[12, 5], [18, 8.5], [18, 15.5], [12, 19], [6, 15.5], [6, 8.5]], '#70CCD9'); L(7, 16, 15, 8, '#fff', 2); L(11, 17, 16, 12, '#d8f4f8'); L(8, 11, 11, 8, '#d8f4f8'); }
+  else if (id === 'siphon') { D(8, 9, 5, '#DC2E30'); D(16, 9, 5, '#DC2E30'); poly([[3.2, 11], [20.8, 11], [12, 21.5]], '#DC2E30'); D(6, 7, 2, '#F58a8a'); L(12, 8, 12, 15, '#fff', 2); L(9, 11.5, 15, 11.5, '#fff', 2); }
+  else if (id === 'spread') { RG(12, 12, 10, '#D54472', 1); RG(12, 12, 6, '#AA53A0', 2); D(12, 12, 3, '#F7E814'); for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + 0.39; P(12 + Math.cos(a) * 8.5, 12 + Math.sin(a) * 8.5, '#fff'); } }
+  else if (id === 'frost') { for (const a of [Math.PI / 2, Math.PI / 6, -Math.PI / 6]) { const cx = Math.cos(a), sy = Math.sin(a); L(12 - cx * 10, 12 - sy * 10, 12 + cx * 10, 12 + sy * 10, '#E6F7FF', 2); for (const d of [5, 8]) for (const sgn of [1, -1]) { const px = 12 + cx * d * sgn, py = 12 + sy * d * sgn; L(px, py, px + Math.cos(a + 1.05 * sgn) * 3, py + Math.sin(a + 1.05 * sgn) * 3, '#9fd8f0'); L(px, py, px + Math.cos(a - 1.05 * sgn) * 3, py + Math.sin(a - 1.05 * sgn) * 3, '#9fd8f0'); } } D(12, 12, 2, '#70CCD9'); }
+  else if (id === 'echo') { D(12, 12, 3, '#F7E814'); RG(12, 12, 6, '#AA53A0', 2); for (let k = 0; k < 24; k += 2) { const a = k * Math.PI / 12; P(12 + Math.cos(a) * 9.3, 12 + Math.sin(a) * 9.3, '#D54472'); P(12 + Math.cos(a) * 8.6, 12 + Math.sin(a) * 8.6, '#D54472'); } L(12, 6, 12, 2, '#fff'); }
+  else if (id === 'glass') { poly([[12, 2], [20, 7], [20, 17], [12, 22], [4, 17], [4, 7]], '#3B7DBF'); poly([[12, 4.5], [18, 8], [18, 16], [12, 19.5], [6, 16], [6, 8]], '#cfeff5'); L(12, 5, 10, 10, '#12081A'); L(10, 10, 13, 13, '#12081A'); L(13, 13, 11, 19, '#12081A'); L(10, 10, 6, 11, '#12081A'); D(12, 12, 2, '#DC2E30'); }
+  else if (id === 'shock') { RG(12, 12, 10, '#6A4EA0', 1); RG(12, 12, 7, '#AA53A0', 1); D(12, 12, 5, '#3855A5'); poly([[13, 6], [8, 13], [11.5, 13], [10, 18], [16, 11], [12.5, 11], [14, 6]], '#F7E814'); }
+  else { const q = ['..####..', '.######.', '##....##', '.....##.', '...###..', '...##...', '........', '...##...']; q.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === '#') { g.fillStyle = '#9fb0ff'; g.fillRect(8 + x, 6 + y * 1.5 | 0, 1, 2); } })); }
+  // dark outline pass
+  const img = g.getImageData(0, 0, N, N), d = img.data, out = new Uint8ClampedArray(d), A = (x, y) => (x < 0 || y < 0 || x >= N || y >= N) ? 0 : d[(y * N + x) * 4 + 3];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (!A(x, y) && (A(x + 1, y) || A(x - 1, y) || A(x, y + 1) || A(x, y - 1))) { const i = (y * N + x) * 4; out[i] = 18; out[i + 1] = 8; out[i + 2] = 26; out[i + 3] = 255; }
+  g.putImageData(new ImageData(out, N, N), 0, 0); return c;
+}
+const PIXICON = {};
+/** Small pixel icons for the run-end screen, drawn by code (no image files). */
+function pixIcon(name) {
+  if (PIXICON[name]) return PIXICON[name];
+  const sprites = {
+    crown: { pal: { y: '#F7E814', o: '#FAA81F', r: '#DC2E30' }, rows: ['y.....y.....y', 'yy...yyy...yy', 'yyy.yyyyy.yyy', 'yyyyyyyyyyyyy', 'ooorooooorooo', 'ooooooooooooo'] },
+    skull: { pal: { w: '#E8EEFF', k: '#12081A', g: '#9aa5d8' }, rows: ['..wwwwwwww..', '.wwwwwwwwww.', 'wwwwwwwwwwww', 'wwkkwwwwkkww', 'wwkkwwwwkkww', 'wwwwwkkwwwww', '.wwwwwwwwww.', '..wkwkwkww..', '..wwwwwwww..'] },
+    gem: { pal: { o: '#FAA81F', y: '#F7E814', w: '#FFFFFF' }, rows: ['....oo....', '...oyyo...', '..oyywyo..', '.oyyyyyyo.', 'oyyyyyyyyo', '.oyyyyyyo.', '..oyyyyo..', '...oyyo...', '....oo....'] },
+    clock: { pal: { c: '#70CCD9', w: '#FFFFFF' }, rows: ['..cccccc..', '.cc....cc.', 'cc..w...cc', 'c...w....c', 'c...wwww.c', 'c........c', 'cc......cc', '.cc....cc.', '..cccccc..'] },
+  };
+  const sp = sprites[name], h = sp.rows.length, w = sp.rows[0].length, N = 1;
+  const c = document.createElement('canvas'); c.width = w + 2; c.height = h + 2; const g = c.getContext('2d');
+  sp.rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') { g.fillStyle = sp.pal[ch]; g.fillRect(x + 1, y + 1, 1, 1); } }));
+  const img = g.getImageData(0, 0, w + 2, h + 2), d = img.data, out = new Uint8ClampedArray(d), A = (x, y) => (x < 0 || y < 0 || x >= w + 2 || y >= h + 2) ? 0 : d[(y * (w + 2) + x) * 4 + 3];
+  for (let y = 0; y < h + 2; y++) for (let x = 0; x < w + 2; x++) if (!A(x, y) && (A(x + 1, y) || A(x - 1, y) || A(x, y + 1) || A(x, y - 1))) { const k = (y * (w + 2) + x) * 4; out[k] = 18; out[k + 1] = 8; out[k + 2] = 26; out[k + 3] = 255; }
+  g.putImageData(new ImageData(out, w + 2, h + 2), 0, 0); return (PIXICON[name] = c.toDataURL());
+}
+let COIN_URL = null;
+/** 12x12 pixel-art coin used instead of the letter "c" next to prices and coin counts. */
+function coinURL() {
+  if (COIN_URL) return COIN_URL;
+  const c = document.createElement('canvas'); c.width = c.height = 12; const g = c.getContext('2d');
+  const row = (y, x0, x1, col) => { g.fillStyle = col; g.fillRect(x0, y, x1 - x0 + 1, 1); };
+  const rows = [[1, 4, 7], [2, 2, 9], [3, 1, 10], [4, 1, 10], [5, 0, 11], [6, 0, 11], [7, 0, 11], [8, 1, 10], [9, 1, 10], [10, 2, 9], [11, 4, 7]];
+  rows.forEach(([y, a, b]) => row(y - 0, a, b, '#12081A'));                       // dark outline silhouette
+  const inner = [[2, 4, 7], [3, 2, 9], [4, 2, 9], [5, 1, 10], [6, 1, 10], [7, 1, 10], [8, 2, 9], [9, 2, 9], [10, 4, 7]];
+  inner.forEach(([y, a, b]) => row(y, a, b, '#FAA81F'));                          // rim
+  const face = [[3, 4, 7], [4, 3, 8], [5, 3, 8], [6, 3, 8], [7, 3, 8], [8, 3, 8], [9, 4, 7]];
+  face.forEach(([y, a, b]) => row(y, a, b, '#F7E814'));                           // face
+  g.fillStyle = '#FFFFFF'; g.fillRect(4, 4, 1, 1); g.fillRect(4, 5, 1, 1);        // shine
+  g.fillStyle = '#FAA81F'; g.fillRect(6, 4, 1, 4);                                // slot mark
+  return (COIN_URL = c.toDataURL());
+}
+const coinImg = () => '<img class="coin" src="' + coinURL() + '" alt="coin">';
+const ICON_CACHE = {};
+function iconURL(id) {
+  if (ICON_CACHE[id]) return ICON_CACHE[id];
+  const S = 32, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), tint = ICON_TINT[id] || ICON_TINT.unknown;
+  const gr = g.createRadialGradient(16, 16, 2, 16, 16, 20); gr.addColorStop(0, tint + 'dd'); gr.addColorStop(0.55, tint + '55'); gr.addColorStop(1, '#0e0a30'); g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  g.fillStyle = 'rgba(255,255,255,0.07)'; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if ((x + y) % 6 === 0) g.fillRect(x, y, 1, 1);   // diagonal stripes
+  g.fillStyle = 'rgba(255,255,255,.55)'; [[3, 3], [28, 5], [5, 27], [27, 26], [16, 2]].forEach(([x, y]) => g.fillRect(x, y, 1, 1));
+  g.strokeStyle = tint; g.lineWidth = 1; g.strokeRect(0.5, 0.5, S - 1, S - 1);
+  g.drawImage(drawIconSprite(id), 4, 4); return (ICON_CACHE[id] = c.toDataURL());
+}
+
+function cardEl(c, kind, slot) {
+  const e = document.createElement('div'); e.className = 'card ' + kind + (c ? '' : ' empty');
+  if (c) {
+    e.innerHTML = '<img class="cs" src="' + iconURL(c.id) + '"><div>' + T('n_' + c.id) + '</div><div class="tr">' + T('tier', { t: c.tier }) + '</div>' + (kind === 'A' ? '<div class="k">' + (slot + 1) + '</div><div class="cdov"></div>' : '');
+    e.title = cardDesc(c.id, c.tier); if (kind === 'A') e.onclick = () => { Sound.init(); useActive(G, slot); };
+  }
+  return e;
+}
+function renderCards() {
+  const a = $('act'), p = $('pas'); a.innerHTML = ''; p.innerHTML = '';
+  G.cards.active.forEach((c, i) => a.appendChild(cardEl(c, 'A', i))); G.cards.passive.forEach((c, i) => p.appendChild(cardEl(c, 'P', i)));
+}
+function cardSig() { return JSON.stringify(G.cards) + S.lang; }
+
+const NL = String.fromCharCode(10);
+const fmtApprox = (v) => v >= 1000 ? (Math.round(v / 100) / 10) + 'k' : String(Math.max(10, Math.round(v / 10) * 10));   // "~2.1k": rounded on purpose, exact number appears on the blast
+// ---------- local event log (for playtests; no server). Hidden "Copy log" lives in Settings (tap the build tag 5 times) and in the debug panel ----------
+const LOG_KEY = 'orbita_log_v1', LOG = [], T0 = performance.now();
+try { const old = JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); if (Array.isArray(old)) { old.slice(-250).forEach(x => LOG.push(x)); LOG.push({ type: 'previous_session_above' }); } } catch (e) { /* no stored log */ }
+function logEv(type, data) { LOG.push(Object.assign({ at: new Date().toISOString().slice(11, 19), t: Math.round((performance.now() - T0) / 100) / 10, type }, data || {})); if (LOG.length > 400) LOG.shift(); }
+function saveLog() { try { localStorage.setItem(LOG_KEY, JSON.stringify(LOG.slice(-300))); } catch (e) { /* ignore */ } }
+const logText = () => ['ORBITA event log | build ' + BUILD_ID + ' | viewport ' + innerWidth + 'x' + innerHeight + ' | touch ' + (isTouchUI() ? 'yes' : 'no') + ' | ua ' + navigator.userAgent.slice(0, 90)].concat(LOG.map(x => JSON.stringify(x))).join(NL);
+// ---------- one-time hints (one line each, saved so they never repeat) ----------
+const hintQ = [];
+function showHintOnce(id, priority) {
+  const h = metaOf().hints; if (h[id]) return;
+  if (!priority && (hintQ.length || ui.hintT > 0)) return;          // soft hints wait their turn and retry on the next trigger
+  h[id] = true; SAVE.save(); logEv('hint', { id });
+  if (priority) { hintQ.unshift(id); ui.hintT = 0; } else hintQ.push(id);
+}
+function updateHint(dt) {
+  const el = $('hint');
+  if (ui.screen) { el.style.display = 'none'; return; }
+  if (ui.hintT > 0) { ui.hintT -= dt; if (ui.hintT <= 0) { el.style.display = 'none'; ui.hintId = null; } }
+  if (!(ui.hintT > 0) && hintQ.length) { ui.hintId = hintQ.shift(); ui.hintT = 6.5; }
+  if (ui.hintT > 0 && ui.hintId) { el.textContent = T('h_' + ui.hintId); el.style.display = 'block'; }
+}
+$('hint').onclick = () => { ui.hintT = 0; ui.hintId = null; $('hint').style.display = 'none'; };
+const isTouchUI = () => window.matchMedia && matchMedia('(hover: none) and (pointer: coarse)').matches;   // no keyboard hint on touch screens
+/** Portrait/narrow: pin COLLAPSE to the bottom corner of the stage; wide screens: keep it in the side dock. */
+const portraitMQ = window.matchMedia('(max-aspect-ratio: 1/1)');
+function placeCollapse() { const b = $('btnCollapse'); if (portraitMQ.matches) { if (b.parentNode !== stage) stage.appendChild(b); b.classList.add('inStage'); } else { if (b.parentNode !== $('dock')) $('dock').appendChild(b); b.classList.remove('inStage'); } ui.lastHud = {}; }
+if (portraitMQ.addEventListener) portraitMQ.addEventListener('change', placeCollapse);
+function updateHud() {
+  const L = ui.lastHud, set = (k, v, fn) => { if (L[k] !== v) { L[k] = v; fn(v); } };
+  set('wave', G.wave + '|' + S.lang, () => $('hWave').textContent = T('wave') + ' ' + G.wave + (G.wave <= CONFIG.game.boss.every && !G.continued ? '/' + CONFIG.game.boss.every : '') + (G.overload ? ' OL' + G.overload : '') + (G.daily ? ' *' : ''));
+  set('coins', G.coins + '|' + S.lang, () => $('hCoins').innerHTML = T('coins') + ' ' + Math.floor(G.coins) + coinImg());
+  set('n', G.collapseN, v => $('hN').textContent = 'n=' + v);
+  set('lv', G.level + '|' + S.lang, () => $('hLv').textContent = T('levelLabel') + G.level);
+  { const th = CONFIG.game.xpLevels, lo = G.level ? th[G.level - 1] : 0, hi = th[G.level] || lo + 1; set('xp', Math.round(G.xp), () => $('xpFill').style.width = (G.level >= CONFIG.game.maxLevel ? 100 : Math.max(0, Math.min(100, (G.xp - lo) / (hi - lo) * 100))) + '%'); }
+  const hp = Math.ceil(G.coreHp), sm = Math.max(CONFIG.game.coreHp, G.coreMax);
+  set('hp', hp + '|' + Math.round(G.shield), () => { const sm = Math.max(1, shieldMax(G)); $('spFill').style.width = Math.min(100, G.shield / sm * 100) + '%'; $('spText').textContent = 'SP ' + Math.round(G.shield); $('hpFill').style.backgroundSize = $('hpBar').clientWidth + 'px 100%'; $('xpFill').style.backgroundSize = $('hpBar').clientWidth + 'px 100%'; $('hpFill').style.width = G.coreHp / G.coreMax * 100 + '%'; $('hpShield').style.width = Math.min(100, G.shield / G.coreMax * 100) + '%'; $('hpText').textContent = 'HP ' + hp + '/' + G.coreMax; });
+  const boss = G.monsters.find(m => m.boss);
+  set('boss', boss ? Math.round(boss.hp) : -1, v => { $('bossbar').style.display = boss ? 'block' : 'none'; if (boss) $('bossFill').style.width = boss.hp / boss.maxHp * 100 + '%'; });
+  set('charge', Math.floor(G.charge), v => { let s = ''; for (let i = 0; i < CONFIG.game.chargeMax; i++) s += '<i class="' + (i < v ? 'on' : '') + '"></i>'; $('chPips').innerHTML = s; });
+  { const pe = $('shotPips'), key = G.chargesOn ? Math.round(G.shotCharge * 10) : -1;
+    set('pips', key, () => { pe.style.display = G.chargesOn ? 'inline-block' : 'none'; let h = ''; for (let i = 0; i < CONFIG.game.shotChargeMax; i++) h += '<i style="--f:' + Math.round(Math.min(1, Math.max(0, G.shotCharge - i)) * 100) + '%"></i>'; pe.innerHTML = h; }); }
+  const armed = boardMin(G) >= 1 && G.phase === 'run' && !G.collapseAnim;
+  { const pv = collapsePreview(G), filled = G.board.reduce((n, l) => n + (l.length >= 1 ? 1 : 0), 0);
+    const l1 = (armed ? T('armed') : T('collapse')) + (isTouchUI() ? '' : ' [SPACE]');
+    const l2 = armed ? 'n=' + pv.n + ' · ' + T('pvIn', { k: pv.inRange }) + ' · ~' + fmtApprox(pv.total) + (pv.echo ? ' · ' + T('pvEcho') : '') : (G.phase === 'run' && !G.collapseAnim ? T('pvRing', { a: filled }) : '');
+    set('armed', armed + '|' + l1 + '|' + l2 + '|' + (pv.inRange > 0), () => { const b = $('btnCollapse'); b.classList.toggle('armed', armed); b.classList.toggle('inrange', armed && pv.inRange > 0); b.firstChild.textContent = l1; b.lastChild.textContent = l2; }); }
+  set('pv', G.next.join(), () => { glyphTo($('pv0'), G.next[0]); glyphTo($('pv1'), G.next[1]); });
+  set('cards', cardSig(), renderCards);
+  // cooldown overlays (cheap, every frame)
+  $('act').querySelectorAll('.card').forEach((e, i) => { const c = G.cards.active[i]; const ov = e.querySelector('.cdov'); if (c && ov) { const cd = G.cd[c.id] || 0, tot = CARDS[c.id].cd; ov.style.height = (cd > 0 ? Math.min(100, cd / tot * 100) : 0) + '%'; e.style.outline = (G.armDouble && c.id === 'double') || (G.armSurge && c.id === 'surge') || (G.aegisT > 0 && c.id === 'aegis') || (G.rushT > 0 && c.id === 'rush') ? '2px solid #fff' : ''; } });
+  // tint: blue calm -> red danger
+  let near = 0; for (const m of G.monsters) near = Math.max(near, 1 - (m.r - 1.5) / 9);
+  const danger = Math.min(1, Math.max(1 - G.coreHp / G.coreMax, near * 0.6));
+  const r = Math.round(56 + 164 * danger), gch = Math.round(85 - 39 * danger), b = Math.round(165 - 117 * danger);
+  $('tint').style.setProperty('--tc', `rgb(${r},${gch},${b})`); $('tint').style.opacity = (0.12 + 0.5 * danger).toFixed(2);
+}
+
+function flash(color, a) { if (S.redFlash) return; const f = $('flash'); f.style.background = color; f.style.opacity = a; setTimeout(() => f.style.opacity = 0, 70); }
+function addShake(px) { if (!S.redShake) ui.shake = Math.max(ui.shake, px); }
+
+/** Turn game events into juice: particles, numbers, shake, sound. Light (shoot) < medium (ring) < full (collapse chain). */
+function processEvents() {
+  for (const e of G.events) {
+    switch (e.type) {
+      case 'shoot': { if (!G.logFirst) { G.logFirst = {}; } if (!G.logFirst.shot) { G.logFirst.shot = 1; logEv('first_shot', { sinceRunS: Math.round((performance.now() - ui.runStartMs) / 100) / 10 }); } showHintOnce('c' + e.c); const s = slots[e.lane][e.layer]; s.fly = 3.2; const p = Renderer.polar(e.lane, B.layerRadius[e.layer]); burst(p.x, 0.8, p.z, P[BLOCK_COLORS[e.c]], 5, 3, 0.35); Sound.play('shoot'); break; }
+      case 'ring': { if (!G.logFirst) G.logFirst = {}; if (!G.logFirst.ring) { G.logFirst.ring = 1; logEv('first_ring', { sinceRunS: Math.round((performance.now() - ui.runStartMs) / 100) / 10 }); } showHintOnce('ring', true); const r = B.layerRadius[e.ring]; for (let l = 0; l < 8; l++) { const p = Renderer.polar(l, r); burst(p.x, 1, p.z, 0xffffff, 3, 3, 0.4); } addShake(1); flash('#9ff', 0.12); Sound.play('ring'); toast(T('ringArmed')); break; }
+      case 'collapse': {
+        if (!G.logFirst) G.logFirst = {}; if (!G.logFirst.collapse) { G.logFirst.collapse = 1; logEv('first_collapse', { sinceRunS: Math.round((performance.now() - ui.runStartMs) / 100) / 10, n: e.n, hits: e.hits }); }
+        logEv('collapse', { n: e.n, dmg: Math.round(e.dmg), hits: e.hits, wave: G.wave });
+        const dm = Math.round(e.dmg); ui.hitstop = CONFIG.game.hitStopMs / 1000; addShake(Math.min(7, 2 + e.n)); flash('#fff', 0.35);
+        shock.t = 0; shock.R = e.radius; shockMat.color.set(RAINBOW[(e.n * 3 + 2) % 12]);
+        e.ring.forEach(r => { const p = Renderer.polar(r.lane, B.layerRadius[0]); burst(p.x, 0.8, p.z, P[BLOCK_COLORS[r.c]], 9, 6, 0.8, 1.2); });
+        for (let l = 0; l < 8; l++) for (let k = 0; k < 4; k++) if (G.board[l][k]) slots[l][k].fall = B.layerRadius[1] - B.layerRadius[0];
+        const bn = $('bigNum'); bn.textContent = dm; bn.style.fontSize = Math.min(44, 22 + e.n * 3) + 'px'; bn.classList.remove('go'); void bn.offsetWidth; bn.classList.add('go');
+        Sound.play('collapse', e.n); break;
+      }
+      case 'hit': { const v = monViews.get(e.id); if (v) v.flash = 0.08; if (e.src !== 'collapse' || true) floatNum(Math.round(e.dmg), e.x, e.z, e.src === 'collapse' ? 'big' : e.src === 'reflect' ? 'cy' : ''); burst(e.x, 1, e.z, P.monster, e.src === 'collapse' ? 5 : 2, 3, 0.3); Sound.play('hit'); break; }
+      case 'kill': { burst(e.x, 1, e.z, e.boss ? P.yellow : P.monster, e.boss ? 30 : 10, e.boss ? 8 : 5, 0.7, e.boss ? 1.8 : 1); floatNum('+' + e.coins, e.x, e.z, 'coin', 2.2); if (e.boss) { addShake(7); flash('#fff', 0.5); } Sound.play('kill'); break; }
+      case 'laser': { const v = monViews.get(e.id), s = slots[e.lane][e.layer]; if (v) fireBeam({ x: s.mesh.position.x, z: s.mesh.position.z }, { x: v.wrap.position.x, z: v.wrap.position.z }, P.cyan); Sound.play('laser'); break; }
+      case 'coreHit': { addShake(e.blocked ? 1 : 3); if (!e.blocked) flash('#f24', 0.25); floatNum(e.blocked ? 'BLOCK' : '-' + Math.round(e.dmg + (e.shieldAbsorbed || 0)), 0, 0, e.blocked ? 'cy' : 'red', 3.6); burst(0, 1.5, 0, e.blocked ? P.yellow : P.monster, 14, 5, 0.6); Sound.play('coreHit'); break; }
+      case 'blockLost': { const p = Renderer.polar(e.lane, B.layerRadius[Math.min(3, e.layer)]); burst(p.x, 0.8, p.z, P[BLOCK_COLORS[e.c]], 14, 5, 0.7); addShake(3); Sound.play('coreHit'); break; }
+      case 'heal': floatNum('+' + Math.round(e.amount), 0, 0, 'green', 3.6); break;
+      case 'shock': flash('#AA53A0', 0.2); Sound.play('shock'); break;
+      case 'echo': shock.t = 0; shock.R = e.radius; shockMat.color.setHex(0xAA53A0); flash('#AA53A0', 0.15); addShake(2); Sound.play('shock'); break;
+      case 'waveStart': logEv('wave_start', { wave: e.wave, boss: e.boss }); saveLog(); Sound.play('wave'); toast(e.boss ? T('bossIn') : T('wave') + ' ' + e.wave); break;
+      case 'waveEnd': logEv('wave_end', { wave: e.wave, hp: Math.round(G.coreHp), coins: G.coins }); logEv('perf', Object.assign({ wave: e.wave }, perfSnap())); toast(T('waveClear')); break;
+      case 'cardUsed': Sound.play('card'); break;
+      case 'bought': logEv('bought', { id: e.id }); Sound.play('buy'); break;
+      case 'defeat': logEv('defeat', { wave: G.wave }); Sound.play('lose'); break;
+      case 'victory': Sound.play('win'); break;
+    }
+  }
+  G.events.length = 0;
+}
+
+// ---------- shop ----------
+function renderShop() {
+  if (!$('offers')) return; const box = $('offers'); box.innerHTML = '';
+  $('shopInfo').innerHTML = T('coins') + ' ' + Math.floor(G.coins) + coinImg() + '   ·   ' + T('wave') + ' ' + G.wave;
+  G.offers.forEach((o, i) => {
+    markSeen(o.id);
+    const def = CARDS[o.id], list = def.kind === 'A' ? G.cards.active : G.cards.passive, owned = list.find(c => c && c.id === o.id);
+    const e = document.createElement('div'); e.className = 'offer ' + def.kind + (o.sold ? ' sold' : '');
+    const bad = o.sold || (owned && owned.tier >= o.tier);
+    e.innerHTML = '<img class="cicon" src="' + iconURL(o.id) + '"><h3>' + T('n_' + o.id) + '</h3><div class="t">' + T(def.kind === 'A' ? 'active' : 'passive') + ' · ' + T('tier', { t: o.tier }) + '</div><div class="d">' + cardDesc(o.id, o.tier) + '</div>';
+    const b = document.createElement('button'); b.className = 'bigbtn'; b.style.fontSize = '10px';
+    b.innerHTML = o.sold || (owned && owned.tier >= o.tier) ? T('owned') : T('buy') + ' ' + o.price + coinImg(); b.disabled = bad || G.coins < o.price;
+    b.onclick = () => tryBuy(i); e.appendChild(b); box.appendChild(e);
+  });
+  const own = $('shopOwned'); own.innerHTML = '';
+  [...G.cards.active, ...G.cards.passive].forEach(c => { if (c) { const d = document.createElement('div'); d.className = 'chip ' + CARDS[c.id].kind; d.textContent = T('n_' + c.id) + ' ' + T('tier', { t: c.tier }); own.appendChild(d); } });
+}
+function tryBuy(i) {
+  const r = buyCard(G, i, null); $('shopMsg').textContent = '';
+  if (r === 'needslot') {
+    $('shopMsg').textContent = T('replace'); const own = $('shopOwned'); own.innerHTML = '';
+    const kind = CARDS[G.offers[i].id].kind, list = kind === 'A' ? G.cards.active : G.cards.passive;
+    list.forEach((c, slot) => { const b = document.createElement('button'); b.className = 'chip ' + kind; b.style.cursor = 'pointer'; b.style.color = '#fff'; b.textContent = T('n_' + c.id) + ' ' + T('tier', { t: c.tier }); b.onclick = () => { buyCard(G, i, slot); processEvents(); renderShop(); $('shopMsg').textContent = ''; }; own.appendChild(b); });
+    return;
+  }
+  if (r === 'coins') $('shopMsg').textContent = T('noCoins');
+  processEvents(); renderShop();
+}
+
+// ---------- run flow ----------
+const metaOf = () => SAVE.data.meta;
+const DAILY_POOL = ['double', 'surge', 'aegis', 'reflect', 'siphon', 'frost'];
+const setupFromMeta = (cls, opts) => { const m = metaOf(); opts = opts || {};
+  if (opts.daily) return { cls: 'bulwark', nodes: {}, pool: DAILY_POOL, overload: 0, daily: dailyKey(), charges: false };       // fair for everyone: no meta bonuses
+  return { cls, nodes: m.nodes, pool: Object.keys(CARDS).filter(id => CARDS[id].shop && m.cards[id]), overload: Math.min(opts.overload || 0, m.overloadMax), charges: !!S.charges }; };
+function markSeen(id) { const m = metaOf(); if (!m.seen[id]) { m.seen[id] = true; SAVE.save(); } }
+function startRun(cls, opts) {
+  Sound.init(); opts = opts || {}; cls = typeof cls === 'string' ? cls : (S.cls || 'bulwark'); if (!metaOf().classes[cls]) cls = 'bulwark';
+  if (!opts.daily) { S.cls = cls; S.overload = opts.overload || 0; SAVE.save(); }
+  ui.lastRun = { cls, opts };
+  const setup = setupFromMeta(cls, opts);
+  if (opts.daily) { const d = metaOf().daily, k = dailyKey(); if (d.key !== k) { d.key = k; d.best = 0; d.won = false; d.tries = 0; } d.tries++; SAVE.save(); }
+  G = newGame(opts.daily ? dailyKey() : (URL_SEED !== null ? URL_SEED : randomSeed()), setup); G.pace = opts.daily ? 1 : S.speed; G.cards.passive.concat(G.cards.active).forEach(c => c && markSeen(c.id)); resetViews(); startWave(G); G.events.length = 0; ui.lastHud = {}; renderCards(); showScreen(null); toastStart(); ui.runStartMs = performance.now(); logEv('run_start', { charges: G.chargesOn, pace: S.speed, cls, overload: G.overload, seed: G.seed, daily: !!G.daily, firstEver: metaOf().runs === 0 }); showHintOnce('aim', true); logEv('wave_start', { wave: 1, boss: false }); }       // the first waveStart event is cleared above, so log it here
+function toastStart() { toast(T('wave') + ' 1'); Sound.play('wave'); }
+function resetViews() { for (const id of [...monViews.keys()]) releaseMonView(id); slots.forEach(r => r.forEach(s => { s.fall = s.fly = 0; })); shock.t = -1; }
+function openShop() { renderShop(); $('shopMsg').textContent = ''; logEv('shop_open', { wave: G.wave, coins: G.coins }); const h = metaOf().hints; if (!h.shop) { h.shop = true; SAVE.save(); $('shopMsg').style.color = 'var(--cy)'; $('shopMsg').textContent = T('h_shop'); } else $('shopMsg').style.color = ''; showScreen('shop'); }
+const BUILD_ID = '2026-12-08.7';
+const fmtTime = (sec) => { sec = Math.floor(sec); return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0'); };
+/** Plain-English summary of the finished run (same in both UI languages so it is easy to share). */
+function runSummary() {
+  const cs = [...G.cards.active, ...G.cards.passive].filter(Boolean).map(c => STR.en['n_' + c.id] + ' T' + c.tier);
+  return ['ORBITA: Core Collapse - run summary',
+    'Result: ' + (G.phase === 'won' ? 'Victory' : 'Defeat'),
+    'Class: ' + STR.en['cl_' + G.cls] + ' | Overload: ' + G.overload + ' | Daily: ' + (G.daily ? 'yes' : 'no'),
+    'Wave: ' + G.wave + ' | COLLAPSEs: ' + G.totalCollapses + ' (best n ' + G.maxN + ') | Kills: ' + G.kills + ' | Level: ' + G.level,
+    'Game time: ' + fmtTime(G.time),
+    'Cards: ' + (cs.length ? cs.join(', ') : 'none'),
+    'Pace: ' + Math.round((G.pace || 1) * 100) + '%' + (G.paceChanged ? ' (changed mid-run)' : '') + ' | Shot charges: ' + (G.chargesOn ? 'on' : 'off'),
+    'Seed: ' + G.seed + ' | Build: ' + BUILD_ID,
+    'Date: ' + new Date().toISOString().slice(0, 10) + ' (UTC)'].concat(/^https?:/.test(location.protocol) ? ['Play: ' + location.origin + location.pathname + '?seed=' + G.seed] : []).join(NL);
+}
+function showCopyBox(text) { ui.copyReturn = ui.screen; const t = $('copyBoxText'); t.value = text; showScreen('copybox'); t.focus(); t.select(); }
+function copyText(text, lblId, key, doneKey) {
+  lblId = lblId || 'copyLbl'; key = key || 'copy'; doneKey = doneKey || 'copied';
+  const done = () => { const l = $(lblId); l.textContent = T(doneKey); setTimeout(() => { l.textContent = T(key); }, 1600); };
+  const fallback = () => { try { const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); if (ok) return done(); } catch (e) { /* fall through */ } showCopyBox(text); };   // last resort: a visible, pre-selected text box to copy by hand
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+}
+function endRun() {
+  const meta = SAVE.data.meta; if (!G.runCounted) { G.runCounted = true; meta.runs++; }
+  const prevBest = meta.bestWave; meta.bestWave = Math.max(meta.bestWave, G.wave);
+  const gain = shardsFor(G) - G.shardsPaid; G.shardsPaid += gain; meta.shards += gain;
+  [...G.cards.active, ...G.cards.passive].forEach(c => c && markSeen(c.id));
+  let extra = '';
+  if (G.phase === 'won' && !G.ovAwarded) { G.ovAwarded = true; if (!G.daily && G.overload === meta.overloadMax && meta.overloadMax < CONFIG.game.overload.max) { meta.overloadMax++; extra += '  ·  ' + T('ovUnlocked', { n: meta.overloadMax }); } }
+  if (G.daily) { const d = meta.daily; if (d.key === G.daily) { d.best = Math.max(d.best, G.wave); if (G.phase === 'won') d.won = true; extra += '  ·  ' + T('dailyRecord', { w: d.best }); } }
+  SAVE.save();
+  const won = G.phase === 'won';
+  $('endTitle').textContent = won ? T('victory') : T('defeat'); $('endTitle').style.color = won ? '#9BF04A' : '#FF6B7A';
+  $('endPanel').className = 'endPanel ' + (won ? 'win' : 'lose');
+  $('endIcon').src = pixIcon(won ? 'crown' : 'skull'); $('endClock').src = pixIcon('clock');
+  $('endStats').textContent = T('endStats', { w: G.wave, k: G.kills, c: G.totalCollapses, n: G.maxN });
+  $('endShards').textContent = T('shardsGain', { n: gain, t: meta.shards }) + extra;
+  const b = $('endBuild'); b.innerHTML = ''; const cs = [...G.cards.active, ...G.cards.passive].filter(Boolean);
+  if (!cs.length) b.textContent = T('noCards'); cs.forEach(c => { const d = document.createElement('div'); d.className = 'chip ' + CARDS[c.id].kind; d.innerHTML = '<img src="' + iconURL(c.id) + '" alt="">' + T('n_' + c.id) + ' ' + T('tier', { t: c.tier }); b.appendChild(d); });
+  // near-miss + "what is close" lines (hypothesis from the design notes: gives a reason for one more run)
+  const near = [], boss = G.monsters.find(m => m.boss);
+  if (G.phase === 'end' && boss) near.push(T('nmBoss', { p: Math.max(1, Math.round(boss.hp / boss.maxHp * 100)) }));
+  else if (G.phase === 'end' && !G.continued && G.wave < CONFIG.game.boss.every) near.push(T('nmWaves', { w: G.wave, n: CONFIG.game.boss.every - G.wave }));
+  $('endNear').textContent = near.join(NL);
+  $('endBest').innerHTML = '<img class="endMini" src="' + pixIcon('crown') + '" alt=""><span>' + (prevBest > 0 && G.wave > prevBest ? T('nmBestNew') + ' ' : '') + T('nmBest', { b: meta.bestWave }) + '</span>';
+  const nu = nextUnlockTarget(meta);
+  if (nu) { const name = T((nu.kind === 'class' ? 'cl_' : nu.kind === 'card' ? 'n_' : 'nd_') + nu.id), short = nu.cost - meta.shards; $('endUnlock').innerHTML = '<img class="endMini" src="' + pixIcon('gem') + '" alt="">' + (short > 0 ? T('nextUnlock', { name, cost: nu.cost, short }) : T('nextUnlockNow', { name, cost: nu.cost })); } else $('endUnlock').textContent = '';
+  $('retryKey').textContent = isTouchUI() ? '' : '[SPACE]';
+  logEv('run_end', { result: won ? 'win' : 'loss', wave: G.wave, kills: G.kills, collapses: G.totalCollapses, maxN: G.maxN, level: G.level, timeS: Math.round(G.time), seed: G.seed, pace: G.pace, paceChanged: !!G.paceChanged, charges: G.chargesOn, build: BUILD_ID, cards: cs.map(c => c.id + c.tier), radius: Math.round(collapseRadius(G) * 10) / 10, spawnRadius: CONFIG.game.spawnRadius, slowFloor: Math.round(G.speedMul * (passiveVal(G, 'frost') || 1) * CONFIG.game.slowMin * 100) / 100, perf: perfSnap() }); saveLog();
+  $('endSeed').textContent = T('seedL') + ' ' + G.seed + (G.daily ? ' (daily)' : ''); $('endBuildTag').textContent = T('buildL') + ' ' + BUILD_ID; $('endTime').textContent = fmtTime(G.time);
+  $('btnContinue').style.display = G.phase === 'won' ? '' : 'none'; showScreen('end'); applyLangLight();
+}
+// ---------- class select / level-up / hub / compendium ----------
+const CLASS_IDS = ['bulwark', 'striker', 'tempest'], TREE_BRANCHES = ['s', 'e', 'o'];
+function offerBox(cls, title, tag, desc, btnText, onclick, disabled, icon) {
+  const e = document.createElement('div'); e.className = 'offer ' + cls; e.innerHTML = (icon ? '<img class="cicon" src="' + iconURL(icon) + '">' : '') + '<h3>' + title + '</h3><div class="t">' + tag + '</div><div class="d">' + desc + '</div>';
+  if (btnText) { const b = document.createElement('button'); b.className = 'bigbtn'; b.style.fontSize = '10px'; b.textContent = btnText; b.disabled = !!disabled; b.onclick = onclick; e.appendChild(b); } return e;
+}
+function renderClassSelect() {
+  const box = $('classes'); box.innerHTML = '';
+  CLASS_IDS.forEach(id => { const ok = metaOf().classes[id];
+    box.appendChild(offerBox((ok ? 'A' : 'locked') + (S.cls === id ? ' sel' : ''), T('cl_' + id), ok ? '' : T('locked'), T('cld_' + id), ok ? T('pick') : T('locked'), () => startRun(id, { overload: S.overload }), !ok)); });
+  renderOverload();
+}
+function renderOverload() {
+  const m = metaOf(), L = Math.min(S.overload || 0, m.overloadMax), O = CONFIG.game.overload; S.overload = L;
+  const showOv = m.overloadMax > 0; $('ovRow').style.display = showOv ? '' : 'none'; $('ovDesc').style.display = showOv ? '' : 'none';   // hidden until the first unlock
+  $('ovVal').textContent = L + '/' + O.max; $('ovMinus').disabled = L <= 0; $('ovPlus').disabled = L >= Math.min(O.max, m.overloadMax);
+  $('ovDesc').textContent = L === 0 && m.overloadMax === 0 ? T('ovLocked', { n: 0 }) : T('ovDesc', { hp: Math.round(O.hp * L * 100), sp: Math.round(O.speed * L * 100), ex: Math.floor(L / O.extraEvery), sh: Math.round(O.shard * L * 100) });
+}
+function renderLevelUp() {
+  $('lvTitle').textContent = T('lvUp') + '  ' + T('levelLabel') + ' ' + (G.level + 1); const box = $('lvChoices'); box.innerHTML = '';
+  const C = CONFIG.game, val = { hp: C.levelHp, dmg: Math.round(C.levelDmg * 100), coin: Math.round(C.levelCoin * 100), cd: Math.round(C.levelCd * 100) };
+  G.levelChoices.forEach((id, i) => box.appendChild(offerBox('A', T('lv_' + id, { v: val[id] }), '', '', T('pick'), () => { logEv('level_pick', { id }); pickLevel(G, i); processEvents(); ui.lastHud = {}; showScreen(null); })));
+}
+function renderMeta() {
+  const m = metaOf(); $('metaShards').textContent = T('shards') + ' ' + m.shards;
+  const cl = $('metaClasses'); cl.innerHTML = '';
+  CLASS_IDS.forEach(id => { const ok = m.classes[id], cost = CONFIG.meta.classCost[id];
+    cl.appendChild(offerBox(ok ? 'A' : 'locked', T('cl_' + id), ok ? T('unlocked') : T('locked'), T('cld_' + id), ok ? null : T('unlock') + ' ' + cost, () => { if (m.shards >= cost) { m.shards -= cost; m.classes[id] = true; SAVE.save(); renderMeta(); } }, m.shards < cost)); });
+  const cc = $('metaCards'); cc.innerHTML = '';
+  Object.keys(CARDS).filter(id => CARDS[id].shop).forEach(id => { const ok = m.cards[id], cost = CONFIG.meta.cardCost[id];
+    cc.appendChild(offerBox(CARDS[id].kind + (ok ? '' : ' locked'), T('n_' + id), ok ? T('unlocked') : T('locked'), cardDesc(id, 3), ok ? null : T('unlock') + ' ' + cost, () => { if (m.shards >= cost) { m.shards -= cost; m.cards[id] = true; SAVE.save(); renderMeta(); } }, m.shards < cost, id)); });
+  const tr = $('metaTree'); tr.innerHTML = '';
+  TREE_BRANCHES.forEach(br => { const col = document.createElement('div'); col.className = 'treecol'; col.innerHTML = '<h4>' + T('br_' + br) + '</h4>';
+    Object.entries(CONFIG.meta.nodes).filter(([, n]) => n.branch === br).forEach(([id, n]) => {
+      const own = m.nodes[id], reqOk = !n.req || m.nodes[n.req];
+      col.appendChild(offerBox(own ? 'A' : (reqOk ? '' : 'locked'), T('nd_' + id), own ? T('bought') : (reqOk ? '' : T('needReq')), '', own ? null : T('unlock') + ' ' + n.cost, () => { if (reqOk && m.shards >= n.cost) { m.shards -= n.cost; m.nodes[id] = true; SAVE.save(); renderMeta(); } }, !reqOk || m.shards < n.cost)); });
+    tr.appendChild(col); });
+}
+function renderComp() {
+  const box = $('compList'); box.innerHTML = ''; const m = metaOf();
+  Object.keys(CARDS).forEach(id => {
+    if (!CARDS[id].shop) return;
+    if (!m.seen[id]) { box.appendChild(offerBox('locked', '???', '', T('notSeen'), null, null, false, 'unknown')); return; }
+    const d = CARDS[id], vs = [1, 2, 3].map(t => cardVal(id, t)).join(' / ');
+    box.appendChild(offerBox(d.kind, T('n_' + id), T(d.kind === 'A' ? 'active' : 'passive') + (m.cards[id] ? '' : ' · ' + T('locked')), cardDesc(id, 3) + '<br><span class="px" style="font-size:8px;color:var(--cy)">T1/T2/T3: ' + vs + '</span>', null, null, false, id));
+  });
+}
+function bestText() { const m = SAVE.data.meta, d = m.daily;
+  let t = T('bestWaveL') + ': ' + m.bestWave + '\n' + T('runsL') + ': ' + m.runs + '\n' + T('overloadL') + ': ' + m.overloadMax + '\n';
+  if (d && d.key === dailyKey()) t += T('dailyL') + ': ' + T('dailyBest', { w: d.best, x: d.won ? T('dailyWon') : '', t: d.tries }); else t += T('dailyInfo', { k: dailyKey() }); return t; }
+function updateShardPill() { $('shardVal').textContent = SAVE.data.meta.shards; }
+function applyLangLight() { $('bestLine').textContent = bestText(); updateShardPill(); }
+
+// ============================== INPUT ==============================
+const cv = renderer.domElement;
+const CANCEL_R = 2.4;                        // touch only: finish the drag inside this radius (over the Core) to cancel the shot
+function setAimFromPointer(e) {
+  const l = Renderer.pointerToLane(e.clientX, e.clientY);
+  if (l != null) { if (l !== G.aimLane && e.pointerType === 'touch' && navigator.vibrate) navigator.vibrate(6); G.aimLane = l; }
+  ui.cancel = Renderer.cancel = !!(ui.pDown && e.pointerType !== 'mouse' && Renderer.lastDist < CANCEL_R);
+}
+const endTouchAim = () => { ui.pDown = false; ui.cancel = Renderer.cancel = false; Renderer.cancelShow = false; };
+cv.addEventListener('pointerdown', e => { Sound.init(); if (G.phase !== 'run' || ui.screen) return; ui.pDown = e.pointerType !== 'mouse'; if (ui.pDown) { Renderer.cancelShow = true; showHintOnce('cancel'); } setAimFromPointer(e); });
+cv.addEventListener('pointermove', e => { if (G.phase !== 'run' || ui.screen) return; setAimFromPointer(e); });
+cv.addEventListener('pointerup', e => { if (G.phase !== 'run' || ui.screen) { endTouchAim(); return; } setAimFromPointer(e); const cancelled = ui.cancel; if (cancelled) logEv('aim_cancel', { dist: Math.round(Renderer.lastDist * 10) / 10, lane: G.aimLane, wave: G.wave }); endTouchAim(); if (!cancelled) shoot(G, G.aimLane); });
+cv.addEventListener('pointercancel', endTouchAim);
+$('btnCollapse').addEventListener('click', () => { Sound.init(); if (!ui.screen) collapse(G); });
+window.addEventListener('keydown', e => {
+  if (e.key === '`') { $('debug').classList.toggle('show'); return; }
+  if (e.key === 'Escape') { if (ui.screen === 'pause') resumeGame(); else if (ui.screen === 'settings') $('btnSetBack').click(); else if (!ui.screen && G.phase === 'run') pauseGame(); return; }
+  if (ui.screen === 'end' && (e.code === 'Space' || e.key === 'Enter')) { e.preventDefault(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); $('btnRetry').click(); return; }
+  if (ui.screen || G.phase !== 'run') return;
+  if (e.code === 'Space') { e.preventDefault(); Sound.init(); collapse(G); }
+  else if (e.key >= '1' && e.key <= '3') useActive(G, +e.key - 1);
+});
+function pauseGame() { if (G.phase === 'run' && !ui.screen) showScreen('pause'); }
+function resumeGame() { showScreen(null); }
+document.addEventListener('visibilitychange', () => { logEv('visibility', { hidden: document.hidden, phase: G.phase, wave: G.wave }); if (document.hidden) pauseGame(); });
+window.addEventListener('pagehide', () => { logEv('pagehide', { phase: G.phase, wave: G.wave }); saveLog(); });   // a reload or close mid-run shows up as run_start without run_end
+$('bPause').onclick = pauseGame;
+$('bMute').onclick = () => { S.sound = !S.sound; Sound.init(); Sound.setOn(S.sound); $('setSound').checked = S.sound; $('bMute').style.opacity = S.sound ? 1 : 0.4; SAVE.save(); };
+$('btnStart').onclick = () => { if (metaOf().runs === 0) startRun('bulwark', { overload: 0 }); else { renderClassSelect(); showScreen('class'); } };   // very first run: straight into the game with the default class
+$('btnClassBack').onclick = () => showScreen('title');
+$('ovMinus').onclick = () => { S.overload = Math.max(0, (S.overload || 0) - 1); SAVE.save(); renderOverload(); };
+$('ovPlus').onclick = () => { S.overload = Math.min(metaOf().overloadMax, CONFIG.game.overload.max, (S.overload || 0) + 1); SAVE.save(); renderOverload(); };
+$('btnDaily').onclick = () => startRun('bulwark', { daily: true });
+$('btnHub').onclick = () => { renderMeta(); showScreen('meta'); };
+$('btnMetaBack').onclick = () => showScreen('title');
+$('btnComp').onclick = () => { renderComp(); showScreen('comp'); };
+$('btnCompBack').onclick = () => showScreen('title');
+$('btnResume').onclick = resumeGame;
+$('btnQuit').onclick = () => { G = newGame(1); resetViews(); showScreen('title'); applyLang(); };
+let settingsFrom = 'title';
+const openSettingsX = 0; const openSettings = (from) => { settingsFrom = from; showScreen('settings'); };
+$('btnSet1').onclick = () => openSettings('title'); $('btnSet2').onclick = () => openSettings('pause');
+$('btnSetBack').onclick = () => showScreen(settingsFrom);
+$('btnNext').onclick = () => { nextWave(G); showScreen(null); ui.lastHud = {}; };
+$('btnCopy').onclick = () => { logEv('copy_summary'); copyText(runSummary()); };
+$('btnCopyLog').onclick = () => copyText(logText(), 'logLbl', 'logCopy', 'logCopied');
+{ let taps = [], tag = $('buildTag'); tag.textContent = 'build ' + BUILD_ID; tag.onclick = () => { const n = performance.now(); taps = taps.filter(x => n - x < 4000); taps.push(n); if (taps.length >= 5) { $('btnCopyLog').style.display = ''; taps = []; } }; }   // hidden: tap the build tag 5 times
+$('btnCopyBoxClose').onclick = () => showScreen(ui.copyReturn === undefined ? null : ui.copyReturn);
+$('btnRetry').onclick = () => { logEv('play_again', { afterResult: G.phase === 'won' ? 'win' : 'loss', runsDone: metaOf().runs }); startRun(ui.lastRun.cls, ui.lastRun.opts); };
+$('btnContinue').onclick = () => { G.continued = true; G.phase = 'shop'; genOffers(G); openShop(); };
+document.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => { S.lang = b.dataset.lang; SAVE.save(); applyLang(); });
+$('setPace').oninput = e => { S.speed = Math.min(1, Math.max(0.5, +e.target.value || 1)); $('paceVal').textContent = Math.round(S.speed * 100) + '%'; SAVE.save(); if (!G.daily && G.wave > 0 && G.phase !== 'title' && Math.abs(S.speed - (G.pace || 1)) > 1e-9) { G.paceChanged = true; G.pace = S.speed; } };   // scales the whole simulation (a mid-run change is flagged in the summary)
+$('setCharges').onchange = e => { S.charges = e.target.checked; SAVE.save(); };
+document.querySelectorAll('.screen [data-res]').forEach(b => b.onclick = () => { setPixelRes(+b.dataset.res); SAVE.save(); applyLang(); });
+$('setSound').onchange = e => { S.sound = e.target.checked; Sound.init(); Sound.setOn(S.sound); SAVE.save(); };
+$('setShake').onchange = e => { S.redShake = e.target.checked; SAVE.save(); };
+$('setFlash').onchange = e => { S.redFlash = e.target.checked; SAVE.save(); };
+
+// ============================== DEBUG PANEL ==============================
+(function buildDebug() {
+  const d = $('debug'); d.innerHTML = '<b>DEBUG (`)</b><br>';
+  const btn = (txt, fn) => { const b = document.createElement('button'); b.textContent = txt; b.onclick = fn; d.appendChild(b); };
+  [0.5, 1, 2, 4].forEach(s => btn('x' + s, () => ui.speedDebug = s));
+  btn('+500c', () => { G.coins += 500; ui.lastHud = {}; });
+  btn('skip wave', () => { if (G.phase === 'run') { G.monsters.length = 0; G.spawned = G.waveTotal; } });
+  btn('boss', () => { if (G.phase === 'run') { G.spawnTypes.splice(G.spawned, 0, 'boss'); G.waveTotal++; G.spawnTimer = 0; if (G.nextSpawn) G.nextSpawn.type = 'boss'; } });
+  btn('heal', () => { G.coreHp = G.coreMax; });
+  btn('copy log', () => copyText(logText(), 'logLbl', 'logCopy', 'logCopied'));
+  btn('+XP 100', () => addXp(G, 100));
+  btn('+1000 shards', () => { SAVE.data.meta.shards += 1000; SAVE.save(); });
+  d.appendChild(document.createElement('br'));
+  const walk = (o, path) => { for (const k in o) { if (['lanes', 'layers'].includes(k)) continue; const v = o[k]; if (typeof v === 'object') walk(v, path.concat(k)); else if (typeof v === 'number') {
+    const l = document.createElement('label'), sp = document.createElement('span'), i = document.createElement('input'), n = document.createElement('em'); sp.textContent = path.concat(k).join('.'); sp.title = sp.textContent;
+    i.type = 'range'; i.min = 0; i.max = Math.max(1, Math.abs(v) * 3); i.step = Math.abs(v) < 5 ? 0.01 : 1; i.value = v; n.textContent = v; n.style.fontStyle = 'normal';
+    i.oninput = () => { o[k] = +i.value; n.textContent = i.value; if (k === 'coreHp' && G.phase === 'title') { G.coreMax = G.coreHp = o[k]; } }; l.append(sp, i, n); d.appendChild(l); } } };
+  walk(CONFIG.game, ['game']); walk(CONFIG.meta, ['meta']);
+  if (dbgParam) d.classList.add('show');
+})();
+
+// ============================== MAIN LOOP (fixed timestep 60 Hz) ==============================
+const perf = { n: 0, sum: 0, slow: 0, max: 0 };
+function perfSnap() { const o = { fps: perf.sum > 0 ? Math.round(perf.n / perf.sum) : 0, slowPct: perf.n ? Math.round(perf.slow / perf.n * 100) : 0, maxMs: Math.round(perf.max * 1000), res: CONFIG.pixelRes }; perf.n = perf.sum = perf.slow = perf.max = 0; return o; }   // frame-rate stats while playing, logged per wave
+const FIXED = 1 / 60; let acc = 0, last = performance.now(), fpsN = 0, fpsT = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const raw = (now - last) / 1000, real = Math.min(0.1, raw); last = now;
+  if (G.phase === 'run' && !ui.screen && raw < 1) { perf.n++; perf.sum += raw; if (raw > 1 / 30) perf.slow++; if (raw > perf.max) perf.max = raw; }
+  if (G.phase === 'run' && !ui.screen) {
+    acc += real;
+    while (acc >= FIXED) {
+      if (ui.hitstop > 0) ui.hitstop -= FIXED;
+      else step(G, FIXED * (G.daily ? 1 : S.speed) * ui.speedDebug);          // Daily is always 100% pace
+      acc -= FIXED;
+    }
+  } else acc = 0;
+  processEvents();
+  // phase transitions triggered by the logic
+  if (G.levelChoices.length && ui.screen !== 'levelup' && G.phase !== 'title' && G.phase !== 'end') { renderLevelUp(); showScreen('levelup'); Sound.play('card'); }
+  else if ((!G.levelChoices.length || G.phase === 'end') && ui.screen === 'levelup') showScreen(null);
+  if (G.phase === 'shop' && !G.levelChoices.length && ui.screen !== 'shop' && ui.screen !== 'settings' && ui.screen !== 'copybox') openShop();
+  if ((G.phase === 'end' || (G.phase === 'won' && !G.levelChoices.length)) && ui.screen !== 'end' && ui.screen !== 'copybox') endRun();
+  // integer-pixel shake that decays
+  if (ui.shake > 0.2) { camState.shakeX = Math.round((Math.random() * 2 - 1) * ui.shake); camState.shakeY = Math.round((Math.random() * 2 - 1) * ui.shake); ui.shake *= 0.86; } else { ui.shake = 0; camState.shakeX = camState.shakeY = 0; }
+  updateCamera();
+  const t = now / 1000; Renderer.sync(G, t, real);
+  updateHud(); updateHint(real);
+  renderer.render(scene, camera);
+  fpsN++; fpsT += real; if (fpsT >= 1) { $('fps').textContent = Math.round(fpsN / fpsT) + ' fps'; fpsN = 0; fpsT = 0; }
+}
+
+// ---------- title decoration: floating pixel cubes (pure CSS animation) ----------
+(function floatingCubes() {
+  const cols = ['#70CCD9', '#F7E814', '#77C043', '#AA53A0', '#DC2E30', '#F15B23', '#3B7DBF'];
+  for (const boxId of ['fcubes', 'endCubes']) { const box = $(boxId); for (let i = 0; i < 14; i++) { const c = document.createElement('i'), z = 8 + (i * 7) % 20; c.style.cssText = `left:${(i * 37) % 100}%;top:${(i * 53) % 100}%;width:${z}px;height:${z}px;background:${cols[i % cols.length]};animation-duration:${7 + (i % 5) * 2}s;animation-delay:-${i}s`; box.appendChild(c); } }
+})();
+
+// ============================== BOOT ==============================
+{ const savedRes = S.pixelRes || 360, urlRes = parseInt(URL_PARAMS.get('res'), 10);       // ?res=240|360|480 overrides for this session only (not saved)
+  setPixelRes([240, 360, 480].includes(urlRes) ? urlRes : savedRes); S.pixelRes = savedRes; }
+$('bMute').style.opacity = S.sound ? 1 : 0.4;
+placeCollapse(); applyLang(); showScreen('title'); logEv('boot', { build: BUILD_ID, res: CONFIG.pixelRes, touch: isTouchUI(), vw: innerWidth, vh: innerHeight });
+requestAnimationFrame(frame);
+window.ORBITA = { get log() { return LOG; }, dailyKey, frame, pickLevel, addXp, newGame, setupFromMeta, shardsFor, CONFIG, get G() { return G; }, step, shoot, collapse, useActive, buyCard, nextWave, startRun, ui, S, SAVE };
+</script>
+</body>
+</html>

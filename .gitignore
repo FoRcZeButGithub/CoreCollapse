@@ -1,0 +1,5 @@
+.claude/
+.playwright-mcp/
+*.bak
+node_modules/
+.vercel
