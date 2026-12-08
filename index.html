@@ -237,6 +237,9 @@
   #endNear:empty, #endShards:empty, #endUnlock:empty { display: none; }
   @media (max-width: 520px) { .endPanel { padding: 50px 14px 18px; } .endIcon { width: 70px; top: -18px; } .endBanner { top: 36px; } #endBuild .chip { font-size: 10px !important; padding: 6px 8px; } #endBuild .chip img { width: 20px; height: 20px; } }
   #sc-end { overflow-x: hidden; } #endStats { font-size: clamp(18px, 5vw, 26px) !important; }
+  /* hub + compendium: card rows wrap inside the screen and the Back button stays reachable */
+  #sc-meta .row, #sc-comp .row { width: 100%; max-width: 1060px; } #sc-meta .treecol { flex: 1 1 190px; max-width: 260px; }
+  #sc-meta > .bigbtn:last-child, #sc-comp > .bigbtn:last-child { position: sticky; bottom: 12px; z-index: 6; }
 </style>
 <script>
   /* Friendly failure screen (shown instead of a blank page if the 3D module or WebGL cannot start). Plain script so it works even when the module fails. */
@@ -379,7 +382,9 @@
  * ASSUMPTIONS (ambiguous spec -> default I chose):
  *  1. Blocks stack densely per lane (layer 0 is filled first). Ring k is "complete" when all 8 lanes hold > k blocks,
  *     so the innermost complete ring is always ring 0 and COLLAPSE removes ring 0 (outer blocks shift in by one).
- *  2. Monsters walk straight to the Core along their lane and are NOT blocked by blocks (only the boss destroys blocks).
+ *  2. BLOCKS ARE WALLS (changed in build .8): a monster stops at the nearest block between it and the Core and chews through it (block hp 120, damage = monster dmg per second,
+ *     stunned monsters do not attack). Cyan lasers keep shooting whatever waits outside. The boss is also stopped by blocks and still destroys a random block every 6 s.
+ *     Lanes of 3+ blocks hold monsters outside the 6.6 COLLAPSE radius (Spread reaches them); COLLAPSE drops outer blocks inward and pulls the line closer.
  *  3. Speed 1.0 = CONFIG.game.baseSpeed (0.9) world units per second. Spawn at radius 10.6, touch Core at radius 1.5.
  *  4. Green shield: each green block on board adds +10 max shield; placing a green block also adds +10 current shield.
  *     No passive regeneration. Removing green blocks lowers the cap.
@@ -460,6 +465,8 @@ const CONFIG = {
     coinPerKill: 15, coinWaveGrowth: 0.1, coinWaveEnd: 25, coinBoss: 150,
     price1: 100, price2: 200, price3: 300,
     reflectRadius: 3, shockStun: 3, rushSpawnMul: 2, cardCdSurge: 30,
+    // blocks are walls: a monster stops at the nearest block between it and the Core and chews through it (damage = monster dmg x blockDmgMul every blockAttackInterval s)
+    blockHp: 120, blockAttackInterval: 1, blockDmgMul: 1, blockStopMargin: 0.8,
     // ---- Phase 2: classes (picked before a run) ----
     classes: {
       bulwark: { hpMul: 1.3, shield: 20 },
@@ -607,6 +614,18 @@ function drawNextSpawn(G) {
   const lane = Math.floor(G.spawnRng() * LANES);
   G.nextSpawn = { type: G.spawnTypes[G.spawned], lane, ang: lane * Math.PI / 4 + (G.spawnRng() - 0.5) * 0.4 };
 }
+/** Index (layer) of the nearest block that lies between the monster and the Core in its lane, or -1 when the way is clear. */
+function blockerIndex(G, m) {
+  const cells = G.board[m.lane], R = CONFIG.board.layerRadius;
+  for (let L = cells.length - 1; L >= 0; L--) if (R[L] < m.r - 0.01) return L;
+  return -1;
+}
+function hitBlock(G, m, L) {
+  const cells = G.board[m.lane], cell = cells[L]; if (!cell) return;
+  cell.hp = (cell.hp === undefined ? gc().blockHp : cell.hp) - m.dmg * gc().blockDmgMul;
+  ev(G, 'blockHit', { lane: m.lane, layer: L, hp: Math.max(0, cell.hp), c: cell.c });
+  if (cell.hp <= 0) { cells.splice(L, 1); G.blocksLost = (G.blocksLost || 0) + 1; G.shield = Math.min(G.shield, shieldMax(G)); ev(G, 'blockLost', { lane: m.lane, layer: L, c: cell.c, by: 'monster' }); }
+}
 function spawnMonster(G) {
   const ns = G.nextSpawn, type = ns.type, C = gc(), def = type === 'boss' ? C.boss : C[type], lane = ns.lane;
   G.spawned++;
@@ -653,7 +672,7 @@ function shoot(G, lane) {
   if (cells.length >= LAYERS) return false;
   const before = boardMin(G);
   const c = G.next[0]; G.next = [G.next[1], Math.floor(G.blocks() * 4)];
-  cells.push({ c, t: gc().laserInterval * (0.3 + 0.7 * G.blocks()) });
+  cells.push({ c, t: gc().laserInterval * (0.3 + 0.7 * G.blocks()), hp: gc().blockHp });
   if (G.chargesOn) { G.shotCharge -= 1; G.launcherCd = G.shotCharge >= 1 ? 0 : (1 - G.shotCharge) * gc().launcherCooldown * G.cdMul; }
   else G.launcherCd = gc().launcherCooldown * G.cdMul;
   G.moves++;
@@ -743,7 +762,15 @@ function step(G, dt) {
   for (const m of G.monsters.slice()) {
     if (m.hp <= 0) continue;                        // killed earlier this tick (e.g. by a laser)
     if (m.stun > 0) m.stun = Math.max(0, m.stun - dt);
-    else m.r -= C.baseSpeed * m.speed * G.speedMul * G.laneSlow[m.lane] * frost * slowT * dt;
+    else {
+      const move = C.baseSpeed * m.speed * G.speedMul * G.laneSlow[m.lane] * frost * slowT * dt, L = blockerIndex(G, m);
+      if (L < 0) { m.r -= move; m.atkT = 0; }
+      else {                                                    // a block stands between this monster and the Core
+        const stopR = CONFIG.board.layerRadius[L] + CONFIG.board.blockDepth / 2 + C.blockStopMargin;
+        if (m.r > stopR) m.r = Math.max(stopR, m.r - move);     // walk up to it...
+        if (m.r <= stopR + 1e-9) { m.atkT = (m.atkT || 0) + dt * slowT; if (m.atkT >= C.blockAttackInterval) { m.atkT -= C.blockAttackInterval; hitBlock(G, m, L); } }   // ...then chew through it
+      }
+    }
     if (m.boss) {
       m.destroyT -= dt * slowT;
       if (m.destroyT <= 0) {
@@ -860,6 +887,7 @@ const STR = {
     hub: 'UPGRADES', comp: 'COMPENDIUM', chooseClass: 'CHOOSE CORE CLASS', shards: 'SHARDS', unlock: 'UNLOCK', locked: 'LOCKED', unlocked: 'UNLOCKED', pool: 'CARD POOL', tree: 'UPGRADE TREE', classes: 'CORE CLASSES',
     chargesLbl: 'Experimental: bank 2 shots (shot charges)', h_cancel: 'Drag back over the Core and release to cancel the shot.',
     n_echo: 'Echo Collapse', d_echo: 'Every 3rd COLLAPSE of a wave repeats a moment later at {v}% power.', n_glass: 'Glass Core', d_glass: 'COLLAPSE damage x{v}, but the Core also takes x{v} damage.',
+    h_block: 'Monsters stop at your blocks and chew through them. Cyan blocks shoot whatever waits outside.',
     pvEcho: '+echo', copyBoxTitle: 'Select all, then copy',
     pvIn: '{k} in range', pvRing: 'ring {a}/8', retry2: '',
     h_aim: 'Aim at a lane, then click / tap to shoot a block.', h_ring: 'Ring complete! Press COLLAPSE to blast it. Wait until monsters are inside the circle to hit more of them.',
@@ -893,6 +921,7 @@ const STR = {
     hub: 'อัปเกรด', comp: 'สมุดการ์ด', chooseClass: 'เลือกคลาส CORE', shards: 'เศษคริสตัล', unlock: 'ปลดล็อก', locked: 'ล็อก', unlocked: 'ปลดแล้ว', pool: 'พูลการ์ด', tree: 'ต้นไม้อัปเกรด', classes: 'คลาส CORE',
     chargesLbl: 'ทดลอง: เก็บกระสุนได้ 2 นัด', h_cancel: 'ลากกลับมาที่ Core แล้วปล่อยเพื่อยกเลิกการยิง',
     n_echo: 'Echo Collapse', d_echo: 'COLLAPSE ครั้งที่ 3 ของทุกเวฟ ระเบิดซ้ำอีกครั้งที่พลัง {v}%', n_glass: 'Glass Core', d_glass: 'ดาเมจ COLLAPSE x{v} แต่ Core ก็รับดาเมจ x{v} เช่นกัน',
+    h_block: 'มอนจะหยุดที่บล็อกและกัดบล็อกจนพัง บล็อกฟ้ายิงมอนที่รออยู่ด้านนอกได้',
     pvEcho: '+ซ้ำ', copyBoxTitle: 'เลือกทั้งหมดแล้วคัดลอก',
     pvIn: 'ในรัศมี {k}', pvRing: 'วง {a}/8', retry2: '',
     h_aim: 'เล็งไปที่ lane แล้วคลิก/แตะเพื่อยิงบล็อก', h_ring: 'วงแหวนครบแล้ว! กด COLLAPSE เพื่อระเบิด รอให้มอนเข้ามาในวงกลมจะโดนหลายตัว',
@@ -946,7 +975,7 @@ if (new URLSearchParams(location.search).get('fresh') === '1') {          // ?fr
 }
 SAVE.load();
 const S = SAVE.data.settings;
-const T = (k, v) => { let s = (STR[S.lang] && STR[S.lang][k]) || STR.en[k] || k; if (v) for (const x in v) s = s.replace('{' + x + '}', v[x]); return s; };
+const T = (k, v) => { let s = (STR[S.lang] && STR[S.lang][k]) || STR.en[k] || k; if (v) for (const x in v) s = s.split('{' + x + '}').join(v[x]); return s; };   // replaces every occurrence
 const cardVal = (id, tier) => { const d = CARDS[id], v = d.vals[tier - 1]; return d.pct ? Math.round(v * 100) : v; };
 const cardDesc = (id, tier) => T('d_' + id, { v: cardVal(id, tier) });
 
@@ -1461,7 +1490,8 @@ function processEvents() {
       case 'kill': { burst(e.x, 1, e.z, e.boss ? P.yellow : P.monster, e.boss ? 30 : 10, e.boss ? 8 : 5, 0.7, e.boss ? 1.8 : 1); floatNum('+' + e.coins, e.x, e.z, 'coin', 2.2); if (e.boss) { addShake(7); flash('#fff', 0.5); } Sound.play('kill'); break; }
       case 'laser': { const v = monViews.get(e.id), s = slots[e.lane][e.layer]; if (v) fireBeam({ x: s.mesh.position.x, z: s.mesh.position.z }, { x: v.wrap.position.x, z: v.wrap.position.z }, P.cyan); Sound.play('laser'); break; }
       case 'coreHit': { addShake(e.blocked ? 1 : 3); if (!e.blocked) flash('#f24', 0.25); floatNum(e.blocked ? 'BLOCK' : '-' + Math.round(e.dmg + (e.shieldAbsorbed || 0)), 0, 0, e.blocked ? 'cy' : 'red', 3.6); burst(0, 1.5, 0, e.blocked ? P.yellow : P.monster, 14, 5, 0.6); Sound.play('coreHit'); break; }
-      case 'blockLost': { const p = Renderer.polar(e.lane, B.layerRadius[Math.min(3, e.layer)]); burst(p.x, 0.8, p.z, P[BLOCK_COLORS[e.c]], 14, 5, 0.7); addShake(3); Sound.play('coreHit'); break; }
+      case 'blockHit': { const p = Renderer.polar(e.lane, B.layerRadius[Math.min(3, e.layer)]); burst(p.x, 0.8, p.z, P[BLOCK_COLORS[e.c]], 4, 3, 0.3); Sound.play('hit'); showHintOnce('block'); break; }
+      case 'blockLost': { if (e.by === 'monster') { for (let k = e.layer; k < 4; k++) if (G.board[e.lane][k]) slots[e.lane][k].fall = B.layerRadius[1] - B.layerRadius[0]; } const p = Renderer.polar(e.lane, B.layerRadius[Math.min(3, e.layer)]); burst(p.x, 0.8, p.z, P[BLOCK_COLORS[e.c]], 14, 5, 0.7); addShake(3); Sound.play('coreHit'); break; }
       case 'heal': floatNum('+' + Math.round(e.amount), 0, 0, 'green', 3.6); break;
       case 'shock': flash('#AA53A0', 0.2); Sound.play('shock'); break;
       case 'echo': shock.t = 0; shock.R = e.radius; shockMat.color.setHex(0xAA53A0); flash('#AA53A0', 0.15); addShake(2); Sound.play('shock'); break;
@@ -1522,7 +1552,7 @@ function startRun(cls, opts) {
 function toastStart() { toast(T('wave') + ' 1'); Sound.play('wave'); }
 function resetViews() { for (const id of [...monViews.keys()]) releaseMonView(id); slots.forEach(r => r.forEach(s => { s.fall = s.fly = 0; })); shock.t = -1; }
 function openShop() { renderShop(); $('shopMsg').textContent = ''; logEv('shop_open', { wave: G.wave, coins: G.coins }); const h = metaOf().hints; if (!h.shop) { h.shop = true; SAVE.save(); $('shopMsg').style.color = 'var(--cy)'; $('shopMsg').textContent = T('h_shop'); } else $('shopMsg').style.color = ''; showScreen('shop'); }
-const BUILD_ID = '2026-12-08.7';
+const BUILD_ID = '2026-12-08.8';
 const fmtTime = (sec) => { sec = Math.floor(sec); return String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0'); };
 /** Plain-English summary of the finished run (same in both UI languages so it is easy to share). */
 function runSummary() {
@@ -1643,7 +1673,7 @@ cv.addEventListener('pointercancel', endTouchAim);
 $('btnCollapse').addEventListener('click', () => { Sound.init(); if (!ui.screen) collapse(G); });
 window.addEventListener('keydown', e => {
   if (e.key === '`') { $('debug').classList.toggle('show'); return; }
-  if (e.key === 'Escape') { if (ui.screen === 'pause') resumeGame(); else if (ui.screen === 'settings') $('btnSetBack').click(); else if (!ui.screen && G.phase === 'run') pauseGame(); return; }
+  if (e.key === 'Escape') { if (ui.screen === 'meta') $('btnMetaBack').click(); else if (ui.screen === 'comp') $('btnCompBack').click(); else if (ui.screen === 'pause') resumeGame(); else if (ui.screen === 'settings') $('btnSetBack').click(); else if (!ui.screen && G.phase === 'run') pauseGame(); return; }
   if (ui.screen === 'end' && (e.code === 'Space' || e.key === 'Enter')) { e.preventDefault(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); $('btnRetry').click(); return; }
   if (ui.screen || G.phase !== 'run') return;
   if (e.code === 'Space') { e.preventDefault(); Sound.init(); collapse(G); }

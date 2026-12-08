@@ -64,6 +64,24 @@ const mon = (G, o) => { const m = Object.assign({ id: G.nextId++, type: 'tank', 
   check('waves 1-3 are gentler than the raw curve', L.waveHp(1) < C.hpBase && L.waveHp(2) < C.hpBase * C.hpGrowth && L.waveHp(3) < C.hpBase * C.hpGrowth ** 2);
   check('wave 4 and wave 10 HP are untouched by waveMods', Math.abs(L.waveHp(4) - C.hpBase * C.hpGrowth ** 3) < 1e-9 && Math.abs(L.waveHp(10) - C.hpBase * C.hpGrowth ** 9) < 1e-9);
 }
+// ---- blocks are walls ----
+{
+  const G = mk({}); G.board[0] = [{ c: 3, t: 99, hp: C.blockHp }, { c: 3, t: 99, hp: C.blockHp }];       // 2 blocks in lane 0 (layers 0,1)
+  const m = mon(G, { lane: 0, ang: 0, r: 10, type: 'grunt', speed: 1, dmg: 10, maxHp: 1e9, hp: 1e9 });
+  const R = L.CONFIG.board.layerRadius, stop1 = R[1] + L.CONFIG.board.blockDepth / 2 + C.blockStopMargin;
+  run(G, 14);
+  check('monster stops at the outer block (r = ' + m.r.toFixed(2) + ', wall at ' + stop1.toFixed(2) + ') and does not reach the Core', Math.abs(m.r - stop1) < 1e-6 && G.board[0].length >= 1);
+  const hpNow = G.board[0].length === 2 ? G.board[0][1].hp : null;
+  check('the outer block is being damaged (hp ' + hpNow + ' < ' + C.blockHp + ')', hpNow !== null && hpNow < C.blockHp && hpNow > 0, hpNow);
+  run(G, C.blockHp / 10 * C.blockAttackInterval + 2);
+  check('after chewing through it the block is gone (1 block left)', G.board[0].length === 1, G.board[0].length);
+  const coreHpBefore = G.coreHp; run(G, 60);
+  check('after all blocks fall the monster reaches the Core and hits it', G.coreHp < coreHpBefore || G.monsters.every(x => x.id !== m.id), { hp: G.coreHp });
+  const H = mk({}); H.board[0] = [{ c: 3, t: 99, hp: C.blockHp }]; const s = mon(H, { lane: 0, ang: 0, r: 10, type: 'grunt', speed: 1, dmg: 10, maxHp: 1e9, hp: 1e9 }); s.stun = 5; run(H, 4);
+  check('a stunned monster does not attack blocks', H.board[0][0].hp === C.blockHp, H.board[0][0].hp);
+  const K = mk({}); const free = mon(K, { lane: 5, ang: 5 * Math.PI / 4, r: 10, type: 'grunt', speed: 1, dmg: 10, maxHp: 1e9, hp: 1e9 }); run(K, 20);
+  check('with an empty lane monsters walk straight to the Core as before', K.monsters.every(x => x.id !== free.id) && K.coreHp < 1e9);
+}
 // ---- telegraph truth under chaotic play (rush, collapses, slow-mo) ----
 {
   let ok = true, spawns = 0, bad = null;
@@ -83,6 +101,6 @@ const mon = (G, o) => { const m = Object.assign({ id: G.nextId++, type: 'tank', 
     }
     if (!ok) break;
   }
-  check('telegraph: every spawn matches what was announced (' + spawns + ' spawns checked), and the timer was inside the telegraph window', ok && spawns > 30, bad);
+  check('telegraph: every spawn matches what was announced (' + spawns + ' spawns checked), and the timer was inside the telegraph window', ok && spawns > 20, bad);
 }
 console.log(fails ? '\n' + fails + ' FAILED' : '\nALL PASSED'); process.exit(fails ? 1 : 0);

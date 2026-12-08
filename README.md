@@ -127,7 +127,7 @@ Console handle: `window.ORBITA` exposes `G`, `CONFIG`, `shoot`, `collapse`, `buy
 
 ---
 
-## Playtest checklist (build 2026-12-08.7)
+## Playtest checklist (build 2026-12-08.8)
 Freeze this build id before handing it out. Echo Collapse and Glass Core are locked behind 100 shards each: treat them as untested and leave them out of the first round's conclusions. Pace slider and shot charges are recorded in every summary and log (`Pace`, `Shot charges`, `Build`); Daily always runs at 100% pace without charges.
 
 The thresholds below are hypotheses, not standards. What each one reads from the log (Settings: tap the build tag 5 times, then COPY LOG):
@@ -169,7 +169,7 @@ Known balance risks: Tempest is much stronger than the other classes (average bo
 Where the spec was ambiguous I chose a default (also listed in the header comment of `index.html`):
 
 1. Blocks stack densely per lane, so the innermost complete ring is always ring 0.
-2. Monsters walk straight to the Core and are not blocked by blocks (only the boss destroys blocks).
+2. Blocks are walls: a monster stops at the nearest block between it and the Core and chews through it (block hp 120, monster dmg per second, none while stunned). Lanes of 3+ blocks hold monsters outside the 6.6 COLLAPSE radius (Spread reaches them).
 3. Speed 1.0 = 0.9 world units per second; spawn radius 10.6; touch radius 1.5.
 4. Green shield has no regeneration; each green block adds +10 cap and +10 immediately.
 5. Lasers hit the closest-to-Core monster in the lane and are not boosted by COLLAPSE bonuses.
