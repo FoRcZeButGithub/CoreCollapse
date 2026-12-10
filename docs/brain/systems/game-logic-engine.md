@@ -30,7 +30,8 @@ Bounded by `// @@LOGIC-START` through `// @@LOGIC-END` in `index.html` (lines `4
   - `newGame(seed, setup)` -> initializes `G` (`phase: 'title'`, `board` of 8 lane arrays, `next` 2-block queue, `zapT`, `clusterCounts`, class/node modifiers).
   - `computeClusters(G)` / `canCollapse(G)` / `requiredRings(G)` -> flood-fills 3+ orthogonal matching clusters (`lane ± 1 mod 8`, `layer ± 1`), fortifies green cluster HP, and gates COLLAPSE (`2` rings at `0` charges, `1` ring at `>= 1` charge).
   - `startWave(G)` -> increments `G.wave`, builds `G.spawnTypes`, draws `G.nextSpawn`, emits `waveStart`.
-  - `step(G, dt)` -> fixed-timestep (`1/60 s`) simulation: cooldowns, cluster-boosted yellow charge & static zap, green shield regen, purple miasma DoT & adjacent slow, cyan cluster arc lasers, monster spawning/movement/dash-on-shoot/block-chewing/Core hits, echo repeat (`0.55 s`), collapse slow-mo (`0.1x` for `1.5 s`), and wave-end transitions (`won` at W10 if not continued, else `shop`).
+  - `step(G, dt)` -> fixed-timestep (`1/60 s`) simulation: cooldowns, Yellow charge & neighbor buff pulses (`buffT = 1.0 s` every `2.0 s`) + static zap, Green passive & cluster shield regen, Purple miasma DoT & adjacent slow, Cyan/Yellow/Purple lane shots (Cyan stacked `count^2` damage + cluster arc, Purple 3-hit freeze), monster movement/dash-on-shoot/block-chewing (Green reflect)/Core hits, echo repeat (`0.55 s`), collapse slow-mo (`0.1x` for `1.5 s`), and wave-end transitions (`won` at W10 if not continued, else `shop`).
+  - `calcCollapse(G, n)` -> level-based damage `collapseBase * baseMul * (G.level + 1)^collapseExp` + charge/card/level modifiers.
   - `shoot(G, lane)` (triggers `dashT` on active monsters + `cluster` events) / `collapse(G)` (applies damage + outward pushback + stun) / `useActive(G, slot)` / `buyCard(G, idx, replace)` / `pickLevel(G, i)` / `collapsePreview(G)`.
 - Exposed via `window.ORBITA` for debug/test harnesses (`tests/log_flow.page.js`).
 

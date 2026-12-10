@@ -58,3 +58,4 @@ graph TD
 | [[2026-12-10-cluster-buffs-charge-gated-collapse-and-dash-on-shoot|Cluster Buffs Charge-Gated Collapse and Dash-on-Shoot]] | `active` | 2026-12-10 |
 | [[2026-12-10-build-2026-12-088-clarity-and-walls|Build 2026-12-08.8 Clarity and Walls]] | `active` | 2026-12-10 |
 | [[2026-12-10-browser-playtest-build-2026-12-088|Browser Playtest Build 2026-12-08.8]] | `active` | 2026-12-10 |
+| [[2026-12-10-block-buffs-stacking-and-level-based-collapse|Block Buffs Stacking and Level-Based Collapse]] | `active` | 2026-12-10 |

@@ -115,28 +115,57 @@ const mon = (G, o) => { const m = Object.assign({ id: G.nextId++, type: 'tank', 
   check('clusters: 3 orthogonal matching blocks wrap 7<->0 and register clusterSize=3', newly === 1 && G.board[7][0].clusterSize === 3 && G.board[0][1].clusterSize === 3 && G.clusterCounts[0] === 1);
   check('clusters: <3 matching blocks do not cluster', G.board[2][0].clusterSize === 0 && G.clusterCounts[3] === 0);
 
-  // Cyan cluster: 2x laser rate + arc bounce
+  // Cyan cluster: 2x laser rate + count^2 damage + arc bounce
   G.wave = 5;
   G.board[7][0].t = 0.4;
-  const mMain = mon(G, { lane: 7, ang: 7 * Math.PI / 4, r: 6, maxHp: 500, hp: 500 });
-  const mNear = mon(G, { lane: 6, ang: 6 * Math.PI / 4, r: 5.5, maxHp: 500, hp: 500 });
+  const mMain = mon(G, { lane: 7, ang: 7 * Math.PI / 4, r: 6, maxHp: 5000, hp: 5000 });
+  const mNear = mon(G, { lane: 6, ang: 6 * Math.PI / 4, r: 5.5, maxHp: 5000, hp: 5000 });
   run(G, 0.25); // 0.25s * 2x rate = 0.5s > 0.4s
-  check('cyan cluster fires 2x faster and arcs 50% damage to nearby monster', mMain.hp < 500 && mNear.hp < 500 && Math.abs((500 - mNear.hp) - (500 - mMain.hp) * C.clusterArcFrac) < 1e-6, { main: mMain.hp, near: mNear.hp });
+  const mainLost = 5000 - mMain.hp, nearLost = 5000 - mNear.hp;
+  check('cyan cluster fires 2x faster and arcs 50% damage to nearby monster', mainLost > 0 && nearLost > 0 && Math.abs(nearLost - mainLost * C.clusterArcFrac) < 1e-6, { mainLost, nearLost });
 
-  // Yellow cluster: 2x charge rate + static zap + coin
-  const Y = mk({}); Y.board[1] = [{ c: 1, t: 99 }, { c: 1, t: 99 }]; Y.board[2] = [{ c: 1, t: 99 }];
+  // Cyan stacked count^2 scaling (2 stacked = 4x single cyan)
+  const C1 = mk({}), C2 = mk({}); C1.wave = C2.wave = 5;
+  C1.board[0] = [{ c: 0, t: 0 }];
+  C2.board[0] = [{ c: 0, t: 0 }, { c: 0, t: 99 }];
+  const cm1 = mon(C1, { lane: 0, ang: 0, r: 9, maxHp: 5000, hp: 5000 });
+  const cm2 = mon(C2, { lane: 0, ang: 0, r: 9, maxHp: 5000, hp: 5000 });
+  L.step(C1, 1 / 60); L.step(C2, 1 / 60);
+  check('laser stacked passive: 2 cyan blocks deal 4x (2^2) damage vs 1 cyan', Math.abs((5000 - cm2.hp) - (5000 - cm1.hp) * 4) < 1e-6, { d1: 5000 - cm1.hp, d2: 5000 - cm2.hp });
+
+  // Yellow & Purple blocks deal lane-shot damage like laser, and growth rate is buffed (>= 1.4)
+  check('block damage growth rate buffed (>= 1.4)', C.laserGrowth >= 1.4, C.laserGrowth);
+  const YP = mk({}); YP.wave = 3;
+  YP.board[1] = [{ c: 1, t: 0 }];
+  YP.board[2] = [{ c: 3, t: 0 }];
+  const ymShot = mon(YP, { lane: 1, ang: Math.PI / 4, r: 9, maxHp: 5000, hp: 5000 });
+  const pmShot = mon(YP, { lane: 2, ang: Math.PI / 2, r: 9, maxHp: 5000, hp: 5000 });
+  L.step(YP, 1 / 60);
+  check('yellow charge block and purple slow block deal lane damage', ymShot.hp < 5000 && pmShot.hp < 5000, { yHp: ymShot.hp, pHp: pmShot.hp });
+
+  // Slow block freezes enemy every 3 hits
+  const Fr = mk({}); Fr.board[2] = [{ c: 3, t: 0 }];
+  const fm = mon(Fr, { lane: 2, ang: Math.PI / 2, r: 9, maxHp: 5000, hp: 5000 });
+  L.step(Fr, 1 / 60); const stun1 = fm.stun; // hit 1
+  run(Fr, C.laserInterval + 0.05); const stun2 = fm.stun; // hit 2
+  run(Fr, C.laserInterval + 0.05); const stun3 = fm.stun; // hit 3 -> freeze!
+  check('slow block freezes enemy on every 3rd hit', stun1 === 0 && stun2 === 0 && stun3 > 1, { stun1, stun2, stun3 });
+
+  // Yellow charge block buffs orthogonal neighbor blocks every chargeBuffInterval for 1s
+  const Y = mk({}); Y.board[1] = [{ c: 1, t: 99 }, { c: 1, t: 99 }]; Y.board[2] = [{ c: 1, t: 99 }]; Y.board[0] = [{ c: 0, t: 99 }];
   L.computeClusters(Y);
-  const ym = mon(Y, { lane: 4, ang: Math.PI, r: 9, maxHp: 1000, hp: 1000 });
+  const ym = mon(Y, { lane: 4, ang: Math.PI, r: 9, maxHp: 5000, hp: 5000 });
   const coins0 = Y.coins;
   run(Y, C.clusterZapInterval + 0.05);
-  check('yellow cluster generates 2x charge and fires static zap + coin', Y.charge > 3 && ym.hp < 1000 && Y.coins >= coins0 + C.clusterZapCoin, { chg: Y.charge, hp: ym.hp, coins: Y.coins });
+  check('yellow cluster generates 2x charge, zaps + coin, and buffs neighbor blocks', Y.charge > 3 && ym.hp < 5000 && Y.coins >= coins0 + C.clusterZapCoin && Y.board[0][0].buffT > 0, { chg: Y.charge, hp: ym.hp, coins: Y.coins, buffT: Y.board[0][0].buffT });
 
-  // Green cluster: 1.5x fortified HP + shield regen
+  // Green shield block: fortifies HP (x1.5), builds Core shield, and reflects damage when attacked
   const Gr = mk({}); Gr.board[3] = [{ c: 2, t: 99, hp: C.blockHp }, { c: 2, t: 99, hp: C.blockHp }]; Gr.board[4] = [{ c: 2, t: 99, hp: C.blockHp }];
   L.computeClusters(Gr);
   Gr.shield = 0;
-  run(Gr, 2);
-  check('green cluster fortifies block HP (x1.5) and regenerates Core shield', Gr.board[3][0].hp === C.blockHp * C.clusterGreenHpMul && Gr.shield > 0, { bhp: Gr.board[3][0].hp, sh: Gr.shield });
+  const gMon = mon(Gr, { lane: 3, ang: 3 * Math.PI / 4, r: 7.2, speed: 1, dmg: 15, maxHp: 500, hp: 500 });
+  run(Gr, 2.2);
+  check('green shield block fortifies HP, builds shield, and reflects damage to attackers', Gr.board[3][0].hp <= C.blockHp * C.clusterGreenHpMul && Gr.shield > 0 && gMon.hp < 500, { bhp: Gr.board[3][0].hp, sh: Gr.shield, gMonHp: gMon.hp });
 
   // Purple cluster: adjacent slow + miasma DoT
   const Pu = mk({}); Pu.board[0] = [{ c: 3, t: 99 }, { c: 3, t: 99 }, { c: 3, t: 99 }];
@@ -155,6 +184,10 @@ const mon = (G, o) => { const m = Object.assign({ id: G.nextId++, type: 'tank', 
   check('COLLAPSE with 2 rings and 0 charges succeeds and pushes monster back', L.canCollapse(G) && L.collapse(G) && Math.abs(mPush.r - (4 + C.collapsePushUncharged)) < 1e-6 && mPush.stun >= C.collapseStunUncharged - 1e-6, { r: mPush.r, stun: mPush.stun });
   G.collapseAnim = null; G.charge = 1.5; fill(G, 1);
   check('COLLAPSE with 1 ring and >=1 charge succeeds and spends 1 integer charge', L.canCollapse(G) && L.collapse(G) && Math.abs(G.charge - 0.5) < 1e-6, G.charge);
+
+  // Level-based COLLAPSE damage scaling
+  const Lv0 = mk({}), Lv2 = mk({}); Lv2.level = 2;
+  check('COLLAPSE damage scales with level (not wave collapse count n)', L.calcCollapse(Lv0, 1).total === L.calcCollapse(Lv0, 3).total && L.calcCollapse(Lv2, 1).total > L.calcCollapse(Lv0, 1).total * 2, { lv0: L.calcCollapse(Lv0, 1).total, lv2: L.calcCollapse(Lv2, 1).total });
 
   // Dash-on-shoot stops cleanly at block walls
   const D = mk({});

@@ -25,7 +25,7 @@ Spans `STR`, `AUDIO`, `UI / HUD`, `INPUT`, and `DEBUG PANEL` in `index.html` (`l
 ### 3.1 Public Interfaces / APIs
 - `showScreen(name)` / `applyLang()` -> manages modal overlays and `th`/`en` DOM localization.
 - `startRun(cls, opts)` -> builds run setup (`setupFromMeta`), resets views, starts Wave 1, and triggers the first-time `aim` hint. First-ever Start skips class selection and launches directly as `bulwark`.
-- `updateHud()` -> diffs HUD state (`ui.lastHud`) for wave, coins, `n`, level/XP, Core HP/SP bars, Boss bar, yellow charges, shot-charge pips, **COLLAPSE** preview (`ring a/8`, `ring2 a/8 · or ⚡1` when 1 ring is full with 0 charges, or `n=X · k in range · ~dmg`), active cooldown overlays, and danger screen tint.
+- `updateHud()` -> diffs HUD state (`ui.lastHud`) for wave, coins, `n`, level/XP, Core HP/SP bars, Boss bar, yellow charges, shot-charge pips, **COLLAPSE** preview (`ring a/8`, `ring2 a/8 · or ⚡1` when 1 ring is full with 0 charges, or `LVx · k in range · ~dmg`), active cooldown overlays, and danger screen tint.
 - `openShop()` / `tryBuy(idx)` -> renders 3 card offers (`100/200/300` coins) and handles slot replacement when active (`3`) or passive (`5`) slots are full.
 - `renderMeta()` / `renderComp()` -> Upgrade Hub (classes `striker`/`tempest`, 5 unlockable cards, 9 tree nodes across Survival/Economy/Offense) and Card Compendium (`???` until seen).
 - `processEvents()` -> maps `G.events` to hit-stop (`80 ms`), screen flash/shake, floating numbers, particles, WebAudio `Sound.play(...)`, and one-time hints.
