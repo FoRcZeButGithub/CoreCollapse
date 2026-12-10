@@ -445,13 +445,19 @@ const CONFIG = {
     floor: 0x0E1330, floorLine: 0x23305F,
   },
   game: {                          // gameplay balance — editable live in the debug panel
-    coreHp: 100, launcherCooldown: 0.8,
-    laserInterval: 1.5, laserDamage: 10, laserGrowth: 1.25, laserPct: 0.03, laserPctBoss: 0.004,   // laser = max(10 x 1.25^(wave-1), laserPct x target max HP); bosses use the much smaller laserPctBoss   // laser damage = laserDamage x laserGrowth^(wave-1)
-    chargeInterval: 2, chargeMax: 5, chargeBonus: 0.1,
+    coreHp: 100, launcherCooldown: 0.5,
+    laserInterval: 1.5, laserDamage: 10, laserGrowth: 1.25, laserPct: 0.03, laserPctBoss: 0.004,   // laser = max(10 x 1.25^(wave-1), laserPct x target max HP); bosses use the much smaller laserPctBoss
+    chargeInterval: 2, chargeMax: 5, chargeBonus: 0.6,
     shieldPerBlock: 10, slowFactor: 0.8, slowMin: 0.5,
-    collapseBase: 100, collapseExp: 1.6,   /* spec started at 2; tuned (see BALANCE NOTES) */ collapseRadiusFrac: 0.6, collapseAnimTime: 1.5, collapseSlowScale: 0.1, hitStopMs: 80,
-    arenaRadius: 11, spawnRadius: 10.6, coreTouchRadius: 1.5, baseSpeed: 0.9, firstSpawnDelay: 1,
-    waveBaseCount: 5, spawnInterval: 7, spawnSpeedup: 1.1,
+    collapseBase: 35, collapseExp: 1.25, collapseRadiusFrac: 0.6, collapseAnimTime: 1.5, collapseSlowScale: 0.1, hitStopMs: 80,
+    collapsePushUncharged: 2.8, collapseStunUncharged: 0.8, collapsePushCharged: 1.6, collapseStunCharged: 0.4,
+    arenaRadius: 11, spawnRadius: 10.6, coreTouchRadius: 1.5, baseSpeed: 1.05, firstSpawnDelay: 0.6,
+    dashTime: 0.2, dashSpeedMul: 4.2,
+    clusterMin: 3, clusterLaserMul: 0.5, clusterArcFrac: 0.5, clusterArcRadius: 4.5,
+    clusterZapInterval: 2.5, clusterZapDamage: 12, clusterZapPct: 0.02, clusterZapCoin: 1,
+    clusterGreenHpMul: 1.5, clusterGreenRegen: 1.5,
+    clusterPurpleSlow: 0.68, clusterPurpleAdjSlow: 0.85, clusterPurpleSlowMin: 0.4, clusterPurpleDot: 8, clusterPurpleDotPct: 0.018, clusterPurpleDotBossPct: 0.0025,
+    waveBaseCount: 5, spawnInterval: 4.5, spawnSpeedup: 1.1,
     shotChargeMax: 2,                                              // experimental setting: bank up to 2 shots (each recharges in launcherCooldown)
     telegraphLead: 2.5,                                            // the next spawn is shown this many timer-seconds ahead (always truthful)
     spawnSpeedCap: 1.4,                                            // spawn interval never shrinks below 1/1.4 of the base
@@ -555,7 +561,7 @@ function newGame(seed, setup) {
     next: [Math.floor(rnd() * 4), Math.floor(rnd() * 4)], launcherCd: 0, aimLane: 0, moves: 0,
     monsters: [], nextId: 1, spawned: 0, waveTotal: 0, spawnTimer: 0, spawnTypes: [],
     collapseN: 0, collapseAnim: null, totalCollapses: 0, maxN: 0, kills: 0, collapsesThisWave: 0,
-    charge: 0, cards: { active: [null, null, null], passive: [null, null, null, null, null] }, cd: {},
+    charge: 0, zapT: 0, clusterCounts: [0, 0, 0, 0], cards: { active: [null, null, null], passive: [null, null, null, null, null] }, cd: {},
     chargesOn: !!setup.charges, shotCharge: C.shotChargeMax, echo: null, nextSpawn: null,
     armDouble: 0, armSurge: 0, aegisT: 0, rushT: 0, rushCoin: 1, laneSlow: new Array(LANES).fill(1),
     offers: [], won: false, continued: false, bossAlive: false, lastWaveCollapses: 0,
@@ -566,7 +572,10 @@ function newGame(seed, setup) {
 const ev = (G, type, o) => G.events.push(Object.assign({ type }, o));
 const monPos = (m) => ({ x: Math.cos(m.ang) * m.r, z: Math.sin(m.ang) * m.r });
 const colorCount = (G, c) => { let n = 0; for (const l of G.board) for (const k of l) if (k.c === c) n++; return n; };
-const boardMin = (G) => Math.min(...G.board.map(l => l.length));       // >=1 means the innermost ring is complete (ARMED)
+const boardMin = (G) => Math.min(...G.board.map(l => l.length));       // >=1 means the innermost ring is complete
+const hasCharge = (G) => Math.floor(G.charge + 1e-6) >= 1;
+const requiredRings = (G) => hasCharge(G) ? 1 : 2;
+const canCollapse = (G) => boardMin(G) >= requiredRings(G);
 const shieldMax = (G) => colorCount(G, 2) * gc().shieldPerBlock + G.shieldBase;
 const passiveVal = (G, id) => { const c = G.cards.passive.find(x => x && x.id === id); return c ? CARDS[id].vals[c.tier - 1] : null; };
 const waveMod = (wave, key) => { const m = gc().waveMods[wave]; return m && m[key] !== undefined ? m[key] : 1; };
@@ -574,6 +583,46 @@ const spawnIntervalFor = (wave) => gc().spawnInterval / Math.min(gc().spawnSpeed
 const waveHp = (wave) => gc().hpBase * Math.pow(gc().hpGrowth, wave - 1) * waveMod(wave, 'hp');
 const collapseRadius = (G) => gc().arenaRadius * gc().collapseRadiusFrac * (1 + (passiveVal(G, 'spread') || 0));
 const isBossWave = (w) => w % gc().boss.every === 0;
+
+/** Flood-fill 3+ orthogonally connected matching-color blocks across lanes (mod 8) and layers (0..3). Returns new 3+ clusters formed. */
+function computeClusters(G) {
+  const C = gc(), vis = Array.from({ length: LANES }, () => [false, false, false, false]);
+  const counts = [0, 0, 0, 0];
+  let cid = 0, newlyFormed = 0;
+  for (let l = 0; l < LANES; l++) {
+    for (let k = 0; k < G.board[l].length; k++) {
+      if (vis[l][k]) continue;
+      const color = G.board[l][k].c, q = [[l, k]], comp = [];
+      vis[l][k] = true;
+      for (let qi = 0; qi < q.length; qi++) {
+        const [cl, ck] = q[qi]; comp.push([cl, ck]);
+        const neigh = [[(cl + 1) % LANES, ck], [(cl + LANES - 1) % LANES, ck], [cl, ck - 1], [cl, ck + 1]];
+        for (const [nl, nk] of neigh) {
+          if (nk >= 0 && nk < G.board[nl].length && !vis[nl][nk] && G.board[nl][nk].c === color) {
+            vis[nl][nk] = true; q.push([nl, nk]);
+          }
+        }
+      }
+      const isCl = comp.length >= C.clusterMin;
+      if (isCl) {
+        cid++; counts[color]++;
+        if (!comp.some(([cl, ck]) => (G.board[cl][ck].clusterSize || 0) >= C.clusterMin)) newlyFormed++;
+      }
+      for (const [cl, ck] of comp) {
+        const cell = G.board[cl][ck];
+        cell.clusterId = isCl ? cid : 0;
+        cell.clusterSize = isCl ? comp.length : 0;
+        if (color === 2) {
+          const baseHp = C.blockHp, maxFort = baseHp * C.clusterGreenHpMul;
+          if (isCl && !cell.fortified) { cell.hp = Math.min(maxFort, (cell.hp === undefined ? baseHp : cell.hp) * C.clusterGreenHpMul); cell.fortified = true; }
+          else if (!isCl && cell.fortified) { cell.hp = Math.min(baseHp, cell.hp === undefined ? baseHp : cell.hp); cell.fortified = false; }
+        }
+      }
+    }
+  }
+  G.clusterCounts = counts;
+  return newlyFormed;
+}
 
 /** Damage formula: d = base x n^exp ; total = d x (1 + sum of additive bonuses) x product of multipliers. */
 function calcCollapse(G, n) {
@@ -589,8 +638,8 @@ function calcCollapse(G, n) {
 function collapsePreview(G) {
   const info = calcCollapse(G, G.collapseN + 1); let inRange = 0;
   for (const m of G.monsters) if (m.hp > 0 && m.r <= info.radius) inRange++;
-  const echo = passiveVal(G, 'echo');
-  return { n: info.n, total: info.total, radius: info.radius, inRange, echo: !!(echo && info.n % gc().echoEvery === 0), echoDmg: echo ? info.total * echo : 0 };
+  const echo = passiveVal(G, 'echo'), spent = Math.floor(G.charge + 1e-6);
+  return { n: info.n, total: info.total, radius: info.radius, inRange, echo: !!(echo && info.n % gc().echoEvery === 0), echoDmg: echo ? info.total * echo : 0, armed: canCollapse(G), reqRings: requiredRings(G), rings: boardMin(G), spent };
 }
 function startWave(G) {
   G.wave++; G.spawnRng = makeStream(G.seed, 'spawn', G.wave); G.collapseN = 0; G.collapsesThisWave = 0; G.spawned = 0; G.phase = 'run';
@@ -624,7 +673,7 @@ function hitBlock(G, m, L) {
   const cells = G.board[m.lane], cell = cells[L]; if (!cell) return;
   cell.hp = (cell.hp === undefined ? gc().blockHp : cell.hp) - m.dmg * gc().blockDmgMul;
   ev(G, 'blockHit', { lane: m.lane, layer: L, hp: Math.max(0, cell.hp), c: cell.c });
-  if (cell.hp <= 0) { cells.splice(L, 1); G.blocksLost = (G.blocksLost || 0) + 1; G.shield = Math.min(G.shield, shieldMax(G)); ev(G, 'blockLost', { lane: m.lane, layer: L, c: cell.c, by: 'monster' }); }
+  if (cell.hp <= 0) { cells.splice(L, 1); G.blocksLost = (G.blocksLost || 0) + 1; computeClusters(G); G.shield = Math.min(G.shield, shieldMax(G)); ev(G, 'blockLost', { lane: m.lane, layer: L, c: cell.c, by: 'monster' }); }
 }
 function spawnMonster(G) {
   const ns = G.nextSpawn, type = ns.type, C = gc(), def = type === 'boss' ? C.boss : C[type], lane = ns.lane;
@@ -679,32 +728,44 @@ function shoot(G, lane) {
   if (c === 2) G.shield = Math.min(shieldMax(G), G.shield + gc().shieldPerBlock);
   ev(G, 'shoot', { lane, layer: cells.length - 1, c });
   const after = boardMin(G);
-  if (after > before) ev(G, 'ring', { ring: after - 1 });
+  const newClusters = computeClusters(G);
+  if (newClusters > 0) ev(G, 'cluster', { c, count: newClusters });
+  let dashed = 0;
+  for (const m of G.monsters) if (m.hp > 0 && m.stun <= 0 && m.r > gc().coreTouchRadius) { m.dashT = gc().dashTime; dashed++; }
+  if (dashed > 0) ev(G, 'dash', { count: dashed });
+  if (after > before) ev(G, 'ring', { ring: after - 1, armed: canCollapse(G) });
   const every = passiveVal(G, 'shock');
   if (every && G.moves % every === 0) { for (const m of G.monsters) m.stun = gc().shockStun; ev(G, 'shock', {}); }
   return true;
 }
 
-/** COLLAPSE: blast the innermost complete ring. */
+/** COLLAPSE: blast the innermost complete ring (requires 2 full rings if 0 Yellow charges, or 1 ring when spending >=1 charge). */
 function collapse(G) {
-  if (G.phase !== 'run' || G.collapseAnim || boardMin(G) < 1) return false;
+  if (G.phase !== 'run' || G.collapseAnim || !canCollapse(G)) return false;
   const C = gc(), n = ++G.collapseN; G.collapsesThisWave++; G.totalCollapses++; G.maxN = Math.max(G.maxN, n);
+  const spent = Math.floor(G.charge + 1e-6);
   const info = calcCollapse(G, n);
-  G.charge -= Math.floor(G.charge + 1e-6);
+  G.charge -= spent;
   if (G.armDouble) { G.cd.double = CARDS.double.cd; G.armDouble = 0; }
   if (G.armSurge) { G.cd.surge = C.cardCdSurge; G.armSurge = 0; }
   const ring = G.board.map((cells, lane) => ({ lane, c: cells[0].c }));
   for (const cells of G.board) cells.shift();                    // outer blocks drop in by one layer
+  computeClusters(G);
   G.shield = Math.min(G.shield, shieldMax(G));
+  const push = spent >= 1 ? C.collapsePushCharged : C.collapsePushUncharged;
+  const stun = spent >= 1 ? C.collapseStunCharged : C.collapseStunUncharged;
   let hits = 0;
-  for (const m of G.monsters.slice()) if (m.r <= info.radius) { hurtMonster(G, m, info.total, 'collapse'); hits++; }
+  for (const m of G.monsters.slice()) if (m.r <= info.radius) {
+    hurtMonster(G, m, info.total, 'collapse'); hits++;
+    if (m.hp > 0) { m.r = Math.min(C.spawnRadius, m.r + push); m.stun = Math.max(m.stun, stun); m.atkT = 0; }
+  }
   G.monsters = G.monsters.filter(m => m.hp > 0);
   const sip = passiveVal(G, 'siphon');
   if (sip) { const h = Math.min(G.coreMax - G.coreHp, G.coreMax * sip); G.coreHp += h; if (h > 0) ev(G, 'heal', { amount: h }); }
   const echo = passiveVal(G, 'echo');
   if (echo && n % C.echoEvery === 0) G.echo = { t: 0.55, dmg: info.total * echo };           // repeats shortly after, hitting whatever is in range then
   G.collapseAnim = { t: 0, n };
-  ev(G, 'collapse', { n, dmg: info.total, radius: info.radius, hits, ring });
+  ev(G, 'collapse', { n, dmg: info.total, radius: info.radius, hits, ring, spent });
   return true;
 }
 
@@ -727,30 +788,73 @@ function useActive(G, slot) {
 function step(G, dt) {
   if (G.phase !== 'run' || G.levelChoices.length) return;     // level-up choice pauses the simulation
   const C = gc(), slowT = G.collapseAnim ? C.collapseSlowScale : 1;
+  computeClusters(G);
   G.time += dt;
   if (G.chargesOn) { const cd = C.launcherCooldown * G.cdMul; G.shotCharge = Math.min(C.shotChargeMax, G.shotCharge + dt / cd); G.launcherCd = G.shotCharge >= 1 ? 0 : (1 - G.shotCharge) * cd; }
   else G.launcherCd = Math.max(0, G.launcherCd - dt);
   for (const id in G.cd) if (G.cd[id] < 1e8) G.cd[id] = Math.max(0, G.cd[id] - dt);
   G.aegisT = Math.max(0, G.aegisT - dt); G.rushT = Math.max(0, G.rushT - dt);
-  const yel = colorCount(G, 1);
-  if (yel > 0) G.charge = Math.min(C.chargeMax, G.charge + yel * dt / C.chargeInterval);
+  // Yellow blocks (+ 2x rate inside 3+ cluster) + Yellow cluster static zap passive
+  let yelWeight = 0;
+  for (let l = 0; l < LANES; l++) for (const cell of G.board[l]) if (cell.c === 1) yelWeight += (cell.clusterSize >= C.clusterMin ? 2 : 1);
+  if (yelWeight > 0) G.charge = Math.min(C.chargeMax, G.charge + yelWeight * dt / C.chargeInterval);
+  const yelCl = (G.clusterCounts && G.clusterCounts[1]) || 0;
+  if (yelCl > 0 && G.monsters.length > 0) {
+    G.zapT = (G.zapT || 0) + dt * yelCl;
+    if (G.zapT >= C.clusterZapInterval) {
+      G.zapT -= C.clusterZapInterval;
+      let tgt = null;
+      for (const m of G.monsters) if (m.hp > 0 && (!tgt || m.r < tgt.r || (m.r === tgt.r && m.id < tgt.id))) tgt = m;
+      if (tgt) {
+        const zdmg = Math.max(C.clusterZapDamage * Math.pow(C.laserGrowth, G.wave - 1), tgt.maxHp * (tgt.boss ? C.laserPctBoss : C.clusterZapPct));
+        const p = monPos(tgt);
+        G.coins += C.clusterZapCoin;
+        ev(G, 'zap', { id: tgt.id, x: p.x, z: p.z, coins: C.clusterZapCoin });
+        hurtMonster(G, tgt, zdmg, 'zap');
+      }
+    }
+  } else G.zapT = 0;
+  // Green cluster passive: steady Core shield regeneration
+  const grnCl = (G.clusterCounts && G.clusterCounts[2]) || 0;
+  if (grnCl > 0) { const sm = shieldMax(G); if (G.shield < sm) G.shield = Math.min(sm, G.shield + grnCl * C.clusterGreenRegen * dt); }
   const frost = passiveVal(G, 'frost') || 1;
-  for (let l = 0; l < LANES; l++) {                             // purple: slow per lane
-    let k = 0; for (const cell of G.board[l]) if (cell.c === 3) k++;
-    G.laneSlow[l] = Math.max(C.slowMin, Math.pow(C.slowFactor, k));
+  const lanePurpleCl = new Array(LANES).fill(false);
+  for (let l = 0; l < LANES; l++) for (const cell of G.board[l]) if (cell.c === 3 && cell.clusterSize >= C.clusterMin) lanePurpleCl[l] = true;
+  for (let l = 0; l < LANES; l++) {                             // purple: slow per lane (deeper when clustered + spills to adjacent lanes)
+    let mul = 1;
+    for (const cell of G.board[l]) if (cell.c === 3) mul *= (cell.clusterSize >= C.clusterMin ? C.clusterPurpleSlow : C.slowFactor);
+    if (!lanePurpleCl[l] && (lanePurpleCl[(l + 1) % LANES] || lanePurpleCl[(l + LANES - 1) % LANES])) mul *= C.clusterPurpleAdjSlow;
+    const minSlow = lanePurpleCl[l] ? C.clusterPurpleSlowMin : C.slowMin;
+    G.laneSlow[l] = Math.max(minSlow, mul);
   }
-  // lasers (cyan blocks)
+  // Purple cluster miasma DoT passive
+  for (const m of G.monsters) {
+    if (m.hp > 0 && lanePurpleCl[m.lane]) {
+      const dps = Math.max(C.clusterPurpleDot * Math.pow(1.2, G.wave - 1), m.maxHp * (m.boss ? C.clusterPurpleDotBossPct : C.clusterPurpleDotPct));
+      m.hp -= dps * dt;
+      if (m.hp <= 0) hurtMonster(G, m, 0, 'miasma');
+    }
+  }
+  G.monsters = G.monsters.filter(m => m.hp > 0);
+  // lasers (cyan blocks; 2x fire rate + chain arc inside 3+ cluster)
   for (let l = 0; l < LANES; l++) G.board[l].forEach((cell, layer) => {
     if (cell.c !== 0) return;
-    cell.t -= dt;
+    const isCl = cell.clusterSize >= C.clusterMin;
+    cell.t -= dt * (isCl ? 1 / C.clusterLaserMul : 1);
     if (cell.t > 0) return;
     const br = CONFIG.board.layerRadius[layer] - 0.5;
     let tgt = null;
-    for (const m of G.monsters) if (m.lane === l && m.r >= br && (!tgt || m.r < tgt.r)) tgt = m;
+    for (const m of G.monsters) if (m.lane === l && m.r >= br && m.hp > 0 && (!tgt || m.r < tgt.r)) tgt = m;
     if (!tgt) { cell.t = 0; return; }
     cell.t += C.laserInterval;
-    ev(G, 'laser', { lane: l, layer, id: tgt.id });
-    hurtMonster(G, tgt, Math.max(C.laserDamage * Math.pow(C.laserGrowth, G.wave - 1), tgt.maxHp * (tgt.boss ? C.laserPctBoss : C.laserPct)), 'laser');
+    const ldmg = Math.max(C.laserDamage * Math.pow(C.laserGrowth, G.wave - 1), tgt.maxHp * (tgt.boss ? C.laserPctBoss : C.laserPct));
+    ev(G, 'laser', { lane: l, layer, id: tgt.id, cluster: isCl });
+    hurtMonster(G, tgt, ldmg, 'laser');
+    if (isCl) {
+      const tp = monPos(tgt); let arc = null, bestD = C.clusterArcRadius;
+      for (const o of G.monsters) if (o !== tgt && o.hp > 0) { const op = monPos(o), d = Math.hypot(op.x - tp.x, op.z - tp.z); if (d <= bestD) { bestD = d; arc = o; } }
+      if (arc) { ev(G, 'laserArc', { fromId: tgt.id, toId: arc.id, x0: tp.x, z0: tp.z }); hurtMonster(G, arc, ldmg * C.clusterArcFrac, 'laser'); }
+    }
   });
   G.monsters = G.monsters.filter(m => m.hp > 0);
   // spawning
@@ -761,13 +865,14 @@ function step(G, dt) {
   // monsters
   for (const m of G.monsters.slice()) {
     if (m.hp <= 0) continue;                        // killed earlier this tick (e.g. by a laser)
-    if (m.stun > 0) m.stun = Math.max(0, m.stun - dt);
+    if (m.stun > 0) { m.stun = Math.max(0, m.stun - dt); m.dashT = 0; }
     else {
-      const move = C.baseSpeed * m.speed * G.speedMul * G.laneSlow[m.lane] * frost * slowT * dt, L = blockerIndex(G, m);
+      let dashMul = 1; if (m.dashT > 0) { dashMul = C.dashSpeedMul; m.dashT = Math.max(0, m.dashT - dt); }
+      const move = C.baseSpeed * m.speed * G.speedMul * G.laneSlow[m.lane] * frost * slowT * dashMul * dt, L = blockerIndex(G, m);
       if (L < 0) { m.r -= move; m.atkT = 0; }
       else {                                                    // a block stands between this monster and the Core
         const stopR = CONFIG.board.layerRadius[L] + CONFIG.board.blockDepth / 2 + C.blockStopMargin;
-        if (m.r > stopR) m.r = Math.max(stopR, m.r - move);     // walk up to it...
+        if (m.r > stopR) m.r = Math.max(stopR, m.r - move);     // walk/dash up to it...
         if (m.r <= stopR + 1e-9) { m.atkT = (m.atkT || 0) + dt * slowT; if (m.atkT >= C.blockAttackInterval) { m.atkT -= C.blockAttackInterval; hitBlock(G, m, L); } }   // ...then chew through it
       }
     }
@@ -778,6 +883,7 @@ function step(G, dt) {
         const lanes = []; G.board.forEach((c, i) => { if (c.length) lanes.push(i); });
         if (lanes.length) {
           const lane = lanes[Math.floor(G.boss() * lanes.length)], cell = G.board[lane].pop();
+          computeClusters(G);
           G.shield = Math.min(G.shield, shieldMax(G));
           ev(G, 'blockLost', { lane, layer: G.board[lane].length, c: cell.c });
         }
@@ -888,10 +994,11 @@ const STR = {
     chargesLbl: 'Experimental: bank 2 shots (shot charges)', h_cancel: 'Drag back over the Core and release to cancel the shot.',
     n_echo: 'Echo Collapse', d_echo: 'Every 3rd COLLAPSE of a wave repeats a moment later at {v}% power.', n_glass: 'Glass Core', d_glass: 'COLLAPSE damage x{v}, but the Core also takes x{v} damage.',
     h_block: 'Monsters stop at your blocks and chew through them. Cyan blocks shoot whatever waits outside.',
-    pvEcho: '+echo', copyBoxTitle: 'Select all, then copy',
+    pvEcho: '+echo', pvNeed2: 'ring2 {a}/8 · or ⚡1', copyBoxTitle: 'Select all, then copy',
     pvIn: '{k} in range', pvRing: 'ring {a}/8', retry2: '',
-    h_aim: 'Aim at a lane, then click / tap to shoot a block.', h_ring: 'Ring complete! Press COLLAPSE to blast it. Wait until monsters are inside the circle to hit more of them.',
-    h_c0: 'Cyan circle blocks fire lasers down their lane.', h_c1: 'Yellow triangle blocks charge up your next COLLAPSE.', h_c2: 'Green square blocks add shield to the Core.', h_c3: 'Purple diamond blocks slow monsters in their lane.',
+    clusterOn: '3+ CLUSTER BUFF!', h_cluster: '3+ matching blocks connect! Clustered blocks glow and gain unique passive powers.',
+    h_aim: 'Aim at a lane, then click / tap to shoot a block.', h_ring: 'COLLAPSE ready! 1 ring with a Yellow charge, or 2 rings without. Wait for monsters inside the circle.',
+    h_c0: 'Cyan circle blocks fire lasers down their lane.', h_c1: 'Yellow triangle blocks charge COLLAPSE damage and unlock 1-ring COLLAPSE.', h_c2: 'Green square blocks add shield to the Core.', h_c3: 'Purple diamond blocks slow monsters in their lane.',
     h_shop: 'Spend coins on cards. Active cards: tap them or press 1-3. Passive cards work by themselves.',
     nmBoss: 'The Ring Eater had {p}% HP left.', nmWaves: 'Reached wave {w}: {n} more to the boss.', nmBestNew: 'New best wave!', nmBest: 'Best wave: {b}.',
     nextUnlock: 'Next unlock: {name} - {cost} shards ({short} more).', nextUnlockNow: 'You can unlock {name} now ({cost} shards) in Upgrades.',
@@ -922,10 +1029,11 @@ const STR = {
     chargesLbl: 'ทดลอง: เก็บกระสุนได้ 2 นัด', h_cancel: 'ลากกลับมาที่ Core แล้วปล่อยเพื่อยกเลิกการยิง',
     n_echo: 'Echo Collapse', d_echo: 'COLLAPSE ครั้งที่ 3 ของทุกเวฟ ระเบิดซ้ำอีกครั้งที่พลัง {v}%', n_glass: 'Glass Core', d_glass: 'ดาเมจ COLLAPSE x{v} แต่ Core ก็รับดาเมจ x{v} เช่นกัน',
     h_block: 'มอนจะหยุดที่บล็อกและกัดบล็อกจนพัง บล็อกฟ้ายิงมอนที่รออยู่ด้านนอกได้',
-    pvEcho: '+ซ้ำ', copyBoxTitle: 'เลือกทั้งหมดแล้วคัดลอก',
+    pvEcho: '+ซ้ำ', pvNeed2: 'วง2 {a}/8 · หรือ ⚡1', copyBoxTitle: 'เลือกทั้งหมดแล้วคัดลอก',
     pvIn: 'ในรัศมี {k}', pvRing: 'วง {a}/8', retry2: '',
-    h_aim: 'เล็งไปที่ lane แล้วคลิก/แตะเพื่อยิงบล็อก', h_ring: 'วงแหวนครบแล้ว! กด COLLAPSE เพื่อระเบิด รอให้มอนเข้ามาในวงกลมจะโดนหลายตัว',
-    h_c0: 'บล็อกฟ้า (วงกลม) ยิงเลเซอร์ไปตาม lane', h_c1: 'บล็อกเหลือง (สามเหลี่ยม) สะสมพลังให้ COLLAPSE ครั้งถัดไป', h_c2: 'บล็อกเขียว (สี่เหลี่ยม) เพิ่มโล่ให้ Core', h_c3: 'บล็อกม่วง (ข้าวหลามตัด) ทำให้มอนใน lane นั้นช้าลง',
+    clusterOn: 'คอมโบบล็อก 3+!', h_cluster: 'บล็อกสีเดียวกันติดกัน 3+ ก้อนจะเรืองแสงและได้พลังติดตัวพิเศษ!',
+    h_aim: 'เล็งไปที่ lane แล้วคลิก/แตะเพื่อยิงบล็อก', h_ring: 'COLLAPSE พร้อมแล้ว! ใช้ 1 วงเมื่อมีชาร์จเหลือง หรือ 2 วงเมื่อไม่มีชาร์จ',
+    h_c0: 'บล็อกฟ้า (วงกลม) ยิงเลเซอร์ไปตาม lane', h_c1: 'บล็อกเหลือง (สามเหลี่ยม) ชาร์จพลัง COLLAPSE และปลดล็อก COLLAPSE 1 วง', h_c2: 'บล็อกเขียว (สี่เหลี่ยม) เพิ่มโล่ให้ Core', h_c3: 'บล็อกม่วง (ข้าวหลามตัด) ทำให้มอนใน lane นั้นช้าลง',
     h_shop: 'ใช้เหรียญซื้อการ์ด การ์ดใช้งาน: แตะหรือกดเลข 1-3 การ์ดติดตัวทำงานเอง',
     nmBoss: 'Ring Eater เหลือ HP อีก {p}%', nmWaves: 'ถึงเวฟ {w}: อีก {n} เวฟถึงบอส', nmBestNew: 'เวฟสูงสุดใหม่!', nmBest: 'เวฟสูงสุด: {b}',
     nextUnlock: 'ปลดล็อกถัดไป: {name} - {cost} เศษคริสตัล (ขาดอีก {short})', nextUnlockNow: 'ปลดล็อก {name} ได้แล้ว ({cost} เศษคริสตัล) ที่หน้าอัปเกรด',
@@ -1107,13 +1215,16 @@ function glyphCanvas(i, fg, bg, size) {
 }
 const glyphDecals = BLOCK_COLORS.map((_, i) => new THREE.MeshBasicMaterial({ map: nearestTex(glyphCanvas(i)) }));
 const blockMats = BLOCK_COLORS.map((n) => toon({ color: P[n], emissive: P[n], emissiveIntensity: 0.5 }));
+const hlMats = BLOCK_COLORS.map((n) => new THREE.MeshBasicMaterial({ color: P[n], transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false }));
 const ghostMats = BLOCK_COLORS.map((n) => new THREE.MeshBasicMaterial({ color: P[n], transparent: true, opacity: 0.45, depthWrite: false }));
 const blockGeo = new THREE.BoxGeometry(B.blockDepth, B.blockHeight, B.blockWidth), blockHullGeo = new THREE.BoxGeometry(B.blockDepth * 1.06, B.blockHeight * 1.12, B.blockWidth * 1.06);
+const hlGeo = new THREE.BoxGeometry(B.blockDepth * 1.2, B.blockHeight * 0.48, B.blockWidth * 1.2);
 const decalGeo = new THREE.PlaneGeometry(1.05, 1.05).rotateX(-Math.PI / 2);
 const slots = Array.from({ length: 8 }, (_, lane) => Array.from({ length: 4 }, (_, layer) => {
-  const mesh = new THREE.Mesh(blockGeo, blockMats[0]), hull = new THREE.Mesh(blockHullGeo, outlineMat), decal = new THREE.Mesh(decalGeo, glyphDecals[0]), sh = blobShadow(0.95);
-  mesh.rotation.y = hull.rotation.y = -lane * Math.PI / 4; mesh.position.y = hull.position.y = B.blockHeight / 2; decal.position.y = B.blockHeight + 0.02;
-  const s = { mesh, hull, decal, sh, fall: 0, fly: 0, vis: false }; scene.add(mesh, hull, decal, sh); return s;
+  const mesh = new THREE.Mesh(blockGeo, blockMats[0]), hull = new THREE.Mesh(blockHullGeo, outlineMat), hl = new THREE.Mesh(hlGeo, hlMats[0]), decal = new THREE.Mesh(decalGeo, glyphDecals[0]), sh = blobShadow(0.95);
+  mesh.rotation.y = hull.rotation.y = hl.rotation.y = -lane * Math.PI / 4; mesh.position.y = hull.position.y = B.blockHeight / 2; hl.position.y = B.blockHeight * 0.55; decal.position.y = B.blockHeight + 0.02;
+  hl.visible = false;
+  const s = { mesh, hull, hl, decal, sh, fall: 0, fly: 0, vis: false }; scene.add(mesh, hull, hl, decal, sh); return s;
 }));
 const armedRings = B.layerRadius.map((r) => { const m = new THREE.Mesh(new THREE.RingGeometry(r - 0.85, r + 0.85, 48).rotateX(-Math.PI / 2), basic(0xffffff, 0.3)); m.position.y = 0.06; m.visible = false; scene.add(m); return m; });
 
@@ -1212,14 +1323,17 @@ Renderer.sync = function (G, t, dt) {
   const minLen = Math.min(...G.board.map(l => l.length));
   for (let l = 0; l < 8; l++) for (let k = 0; k < 4; k++) {
     const s = slots[l][k], cell = G.board[l][k];
-    if (!cell) { if (s.vis) { s.vis = false; s.mesh.visible = s.hull.visible = s.decal.visible = s.sh.visible = false; } continue; }
+    if (!cell) { if (s.vis) { s.vis = false; s.mesh.visible = s.hull.visible = s.hl.visible = s.decal.visible = s.sh.visible = false; } continue; }
     if (!s.vis) { s.vis = true; s.mesh.visible = s.decal.visible = s.sh.visible = true; }
     s.hull.visible = CONFIG.outline;
     s.mesh.material = blockMats[cell.c]; s.decal.material = glyphDecals[cell.c];
+    const isCl = (cell.clusterSize || 0) >= CONFIG.game.clusterMin;
+    s.hl.visible = isCl;
+    if (isCl) { s.hl.material = hlMats[cell.c]; s.hl.material.opacity = pulse ? 0.78 : 0.4; const hs = pulse ? 1.05 : 0.98; s.hl.scale.set(hs, 1, hs); }
     if (newStep && s.fall > 0) s.fall = Math.max(0, s.fall - 0.4);            // stepped fall-in
     if (s.fly > 0) s.fly = Math.max(0, s.fly - 30 * dt);
     const p = Renderer.polar(l, B.layerRadius[k] + s.fall + s.fly);
-    s.mesh.position.x = s.hull.position.x = s.decal.position.x = s.sh.position.x = p.x; s.mesh.position.z = s.hull.position.z = s.decal.position.z = s.sh.position.z = p.z;
+    s.mesh.position.x = s.hull.position.x = s.hl.position.x = s.decal.position.x = s.sh.position.x = p.x; s.mesh.position.z = s.hull.position.z = s.hl.position.z = s.decal.position.z = s.sh.position.z = p.z;
   }
   armedRings.forEach((m, k) => { m.visible = k < minLen && G.phase === 'run'; m.material.opacity = pulse ? 0.34 : 0.14; });
   // aim, launcher, ghost
@@ -1234,7 +1348,7 @@ Renderer.sync = function (G, t, dt) {
   launcher.material.emissive.setHex(G.launcherCd > 0 ? 0x101426 : P[BLOCK_COLORS[G.next[0]]] & 0x3f3f3f);
   ghost.visible = G.phase === 'run' && len < 4; if (ghost.visible) { const gp = Renderer.polar(lane, B.layerRadius[len]); ghost.position.x = gp.x; ghost.position.z = gp.z; ghost.rotation.y = -gp.angle; ghost.material = ghostMats[G.next[0]]; }
   // radius hint
-  const R = collapseRadius(G); radiusRing.visible = G.phase === 'run'; radiusRing.scale.set(R, 1, R); radiusRing.material.opacity = boardMin(G) >= 1 ? (G.monsters.some(m => m.r <= R) ? 0.9 : 0.5) : 0.2;
+  const R = collapseRadius(G); radiusRing.visible = G.phase === 'run'; radiusRing.scale.set(R, 1, R); radiusRing.material.opacity = canCollapse(G) ? (G.monsters.some(m => m.r <= R) ? 0.9 : 0.5) : 0.2;
   // shockwave
   if (shock.t >= 0) {
     shock.t += dt; const k = shock.t / shock.dur;
@@ -1451,10 +1565,10 @@ function updateHud() {
   set('charge', Math.floor(G.charge), v => { let s = ''; for (let i = 0; i < CONFIG.game.chargeMax; i++) s += '<i class="' + (i < v ? 'on' : '') + '"></i>'; $('chPips').innerHTML = s; });
   { const pe = $('shotPips'), key = G.chargesOn ? Math.round(G.shotCharge * 10) : -1;
     set('pips', key, () => { pe.style.display = G.chargesOn ? 'inline-block' : 'none'; let h = ''; for (let i = 0; i < CONFIG.game.shotChargeMax; i++) h += '<i style="--f:' + Math.round(Math.min(1, Math.max(0, G.shotCharge - i)) * 100) + '%"></i>'; pe.innerHTML = h; }); }
-  const armed = boardMin(G) >= 1 && G.phase === 'run' && !G.collapseAnim;
-  { const pv = collapsePreview(G), filled = G.board.reduce((n, l) => n + (l.length >= 1 ? 1 : 0), 0);
+  const armed = canCollapse(G) && G.phase === 'run' && !G.collapseAnim;
+  { const pv = collapsePreview(G), filled = G.board.reduce((n, l) => n + (l.length >= 1 ? 1 : 0), 0), filled2 = G.board.reduce((n, l) => n + (l.length >= 2 ? 1 : 0), 0);
     const l1 = (armed ? T('armed') : T('collapse')) + (isTouchUI() ? '' : ' [SPACE]');
-    const l2 = armed ? 'n=' + pv.n + ' · ' + T('pvIn', { k: pv.inRange }) + ' · ~' + fmtApprox(pv.total) + (pv.echo ? ' · ' + T('pvEcho') : '') : (G.phase === 'run' && !G.collapseAnim ? T('pvRing', { a: filled }) : '');
+    const l2 = armed ? 'n=' + pv.n + ' · ' + T('pvIn', { k: pv.inRange }) + ' · ~' + fmtApprox(pv.total) + (pv.echo ? ' · ' + T('pvEcho') : '') : (G.phase === 'run' && !G.collapseAnim ? (filled >= 8 && !hasCharge(G) ? T('pvNeed2', { a: filled2 }) : T('pvRing', { a: filled })) : '');
     set('armed', armed + '|' + l1 + '|' + l2 + '|' + (pv.inRange > 0), () => { const b = $('btnCollapse'); b.classList.toggle('armed', armed); b.classList.toggle('inrange', armed && pv.inRange > 0); b.firstChild.textContent = l1; b.lastChild.textContent = l2; }); }
   set('pv', G.next.join(), () => { glyphTo($('pv0'), G.next[0]); glyphTo($('pv1'), G.next[1]); });
   set('cards', cardSig(), renderCards);
@@ -1475,7 +1589,7 @@ function processEvents() {
   for (const e of G.events) {
     switch (e.type) {
       case 'shoot': { if (!G.logFirst) { G.logFirst = {}; } if (!G.logFirst.shot) { G.logFirst.shot = 1; logEv('first_shot', { sinceRunS: Math.round((performance.now() - ui.runStartMs) / 100) / 10 }); } showHintOnce('c' + e.c); const s = slots[e.lane][e.layer]; s.fly = 3.2; const p = Renderer.polar(e.lane, B.layerRadius[e.layer]); burst(p.x, 0.8, p.z, P[BLOCK_COLORS[e.c]], 5, 3, 0.35); Sound.play('shoot'); break; }
-      case 'ring': { if (!G.logFirst) G.logFirst = {}; if (!G.logFirst.ring) { G.logFirst.ring = 1; logEv('first_ring', { sinceRunS: Math.round((performance.now() - ui.runStartMs) / 100) / 10 }); } showHintOnce('ring', true); const r = B.layerRadius[e.ring]; for (let l = 0; l < 8; l++) { const p = Renderer.polar(l, r); burst(p.x, 1, p.z, 0xffffff, 3, 3, 0.4); } addShake(1); flash('#9ff', 0.12); Sound.play('ring'); toast(T('ringArmed')); break; }
+      case 'ring': { if (!G.logFirst) G.logFirst = {}; if (!G.logFirst.ring) { G.logFirst.ring = 1; logEv('first_ring', { sinceRunS: Math.round((performance.now() - ui.runStartMs) / 100) / 10 }); } if (e.armed) showHintOnce('ring', true); const r = B.layerRadius[e.ring]; for (let l = 0; l < 8; l++) { const p = Renderer.polar(l, r); burst(p.x, 1, p.z, 0xffffff, 3, 3, 0.4); } addShake(1); flash('#9ff', 0.12); Sound.play('ring'); if (e.armed) toast(T('ringArmed')); break; }
       case 'collapse': {
         if (!G.logFirst) G.logFirst = {}; if (!G.logFirst.collapse) { G.logFirst.collapse = 1; logEv('first_collapse', { sinceRunS: Math.round((performance.now() - ui.runStartMs) / 100) / 10, n: e.n, hits: e.hits }); }
         logEv('collapse', { n: e.n, dmg: Math.round(e.dmg), hits: e.hits, wave: G.wave });
@@ -1489,6 +1603,10 @@ function processEvents() {
       case 'hit': { const v = monViews.get(e.id); if (v) v.flash = 0.08; if (e.src !== 'collapse' || true) floatNum(Math.round(e.dmg), e.x, e.z, e.src === 'collapse' ? 'big' : e.src === 'reflect' ? 'cy' : ''); burst(e.x, 1, e.z, P.monster, e.src === 'collapse' ? 5 : 2, 3, 0.3); Sound.play('hit'); break; }
       case 'kill': { burst(e.x, 1, e.z, e.boss ? P.yellow : P.monster, e.boss ? 30 : 10, e.boss ? 8 : 5, 0.7, e.boss ? 1.8 : 1); floatNum('+' + e.coins, e.x, e.z, 'coin', 2.2); if (e.boss) { addShake(7); flash('#fff', 0.5); } Sound.play('kill'); break; }
       case 'laser': { const v = monViews.get(e.id), s = slots[e.lane][e.layer]; if (v) fireBeam({ x: s.mesh.position.x, z: s.mesh.position.z }, { x: v.wrap.position.x, z: v.wrap.position.z }, P.cyan); Sound.play('laser'); break; }
+      case 'laserArc': { const v = monViews.get(e.toId); if (v) fireBeam({ x: e.x0, z: e.z0 }, { x: v.wrap.position.x, z: v.wrap.position.z }, P.cyan); break; }
+      case 'zap': { const v = monViews.get(e.id); if (v) fireBeam({ x: 0, z: 0 }, { x: v.wrap.position.x, z: v.wrap.position.z }, P.yellow); burst(e.x, 1.2, e.z, P.yellow, 6, 4, 0.3); floatNum('+' + e.coins, e.x, e.z, 'coin', 2.0); Sound.play('laser'); break; }
+      case 'cluster': { showHintOnce('cluster'); toast(T('clusterOn')); Sound.play('ring'); break; }
+      case 'dash': { for (const m of G.monsters) if (m.dashT > 0) { const p = monPos(m); burst(p.x, 0.5, p.z, P.monster, 2, 2, 0.2, 0.7); } break; }
       case 'coreHit': { addShake(e.blocked ? 1 : 3); if (!e.blocked) flash('#f24', 0.25); floatNum(e.blocked ? 'BLOCK' : '-' + Math.round(e.dmg + (e.shieldAbsorbed || 0)), 0, 0, e.blocked ? 'cy' : 'red', 3.6); burst(0, 1.5, 0, e.blocked ? P.yellow : P.monster, 14, 5, 0.6); Sound.play('coreHit'); break; }
       case 'blockHit': { const p = Renderer.polar(e.lane, B.layerRadius[Math.min(3, e.layer)]); burst(p.x, 0.8, p.z, P[BLOCK_COLORS[e.c]], 4, 3, 0.3); Sound.play('hit'); showHintOnce('block'); break; }
       case 'blockLost': { if (e.by === 'monster') { for (let k = e.layer; k < 4; k++) if (G.board[e.lane][k]) slots[e.lane][k].fall = B.layerRadius[1] - B.layerRadius[0]; } const p = Renderer.polar(e.lane, B.layerRadius[Math.min(3, e.layer)]); burst(p.x, 0.8, p.z, P[BLOCK_COLORS[e.c]], 14, 5, 0.7); addShake(3); Sound.play('coreHit'); break; }
@@ -1779,7 +1897,7 @@ function frame(now) {
 $('bMute').style.opacity = S.sound ? 1 : 0.4;
 placeCollapse(); applyLang(); showScreen('title'); logEv('boot', { build: BUILD_ID, res: CONFIG.pixelRes, touch: isTouchUI(), vw: innerWidth, vh: innerHeight });
 requestAnimationFrame(frame);
-window.ORBITA = { get log() { return LOG; }, dailyKey, frame, pickLevel, addXp, newGame, setupFromMeta, shardsFor, CONFIG, get G() { return G; }, step, shoot, collapse, useActive, buyCard, nextWave, startRun, ui, S, SAVE };
+window.ORBITA = { get log() { return LOG; }, dailyKey, frame, pickLevel, addXp, newGame, setupFromMeta, shardsFor, CONFIG, get G() { return G; }, step, shoot, collapse, canCollapse, computeClusters, collapsePreview, useActive, buyCard, nextWave, startRun, ui, S, SAVE };
 </script>
 </body>
 </html>

@@ -35,7 +35,7 @@ export async function runLogFlowTest(O, { runs = 20, seedBase = 1, styles = ['id
       if (G.phase !== 'run') continue;
       if (continued && G.wave >= startWave + 2 && G.phase === 'run') { G.coreHp = 0; G.phase = 'end'; continue; }
       if (style === 'idle') continue;                                           // does nothing: dies in the first waves
-      const armed = O.G.board.every(l => l.length >= 1);
+      const armed = O.canCollapse ? O.canCollapse(O.G) : O.G.board.every(l => l.length >= 1);
       if (style === 'weak') { if (frames % 6 === 0) { O.G.aimLane = Math.floor(rnd() * 8); O.shoot(O.G, O.G.aimLane); } if (armed && rnd() < 0.02) O.collapse(O.G); if (rnd() < 0.01) O.useActive(O.G, Math.floor(rnd() * 3)); }
       else {
         let lane = 0, min = 9; O.G.board.forEach((c, k) => { if (c.length < min) { min = c.length; lane = k; } }); O.G.aimLane = lane; O.shoot(O.G, lane);

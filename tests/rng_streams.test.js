@@ -5,7 +5,7 @@ const fs = require('fs'), path = require('path');
 const src = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const logic = src.split('// @@LOGIC-START')[1].split('// @@LOGIC-END')[0];
 if (/Math\.random/.test(logic)) { console.error('FAIL: Math.random used inside the logic block'); process.exit(1); }
-const L = new Function(logic + ';return {CONFIG,newGame,startWave,step,shoot,collapse,useActive,buyCard,nextWave,pickLevel,boardMin,mulberry32};')();
+const L = new Function(logic + ';return {CONFIG,newGame,startWave,step,shoot,collapse,canCollapse,useActive,buyCard,nextWave,pickLevel,boardMin,mulberry32};')();
 
 function play(seed, style, lastWave) {
   const G = L.newGame(seed, { cls: 'bulwark', nodes: {}, pool: undefined });
@@ -36,7 +36,7 @@ function play(seed, style, lastWave) {
       shotT = style === 'steady' ? 0.85 : style === 'chaotic' ? 0.8 + pr() * 2.5 : 0.05;
     }
     if (style !== 'steady' && pr() < 0.05) G.cards.active.forEach((c, i) => c && L.useActive(G, i));
-    if (L.boardMin(G) >= 1 && (style === 'spammer' || (style === 'steady' ? G.monsters.some(m => m.r < 6) : pr() < 0.01))) L.collapse(G);
+    if (L.canCollapse(G) && (style === 'spammer' || (style === 'steady' ? G.monsters.some(m => m.r < 6) : pr() < 0.01))) L.collapse(G);
     L.step(G, 1 / 60); t += 1 / 60; drain();
   }
   return rec;

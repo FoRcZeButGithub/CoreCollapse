@@ -2,12 +2,12 @@
 // Rules-level checks for: shot charges, Echo/Glass cards, laser %HP, wave mods + spawn cap, truthful spawn telegraph.
 const fs = require('fs'), path = require('path');
 const logic = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8').split('// @@LOGIC-START')[1].split('// @@LOGIC-END')[0];
-const L = new Function(logic + ';return {CONFIG,newGame,startWave,step,shoot,collapse,useActive,calcCollapse,boardMin,damageCore,spawnIntervalFor,waveHp,mulberry32,nextWave,buyCard};')();
+const L = new Function(logic + ';return {CONFIG,newGame,startWave,step,shoot,collapse,canCollapse,computeClusters,collapsePreview,useActive,calcCollapse,boardMin,damageCore,spawnIntervalFor,waveHp,mulberry32,nextWave,buyCard};')();
 let fails = 0; const check = (n, ok, d) => { if (!ok) { fails++; console.error('FAIL', n, d === undefined ? '' : JSON.stringify(d)); } else console.log('ok  ', n); };
 const C = L.CONFIG.game;
 const mk = (setup, seed = 1) => { const G = L.newGame(seed, Object.assign({ cls: 'striker', nodes: {}, pool: undefined }, setup)); G.coreMax = G.coreHp = 1e9; L.startWave(G); G.spawnTimer = 1e9; G.events.length = 0; return G; };   // spawns paused: we place monsters by hand
 const run = (G, sec) => { for (let i = 0; i < Math.round(sec * 60); i++) { L.step(G, 1 / 60); G.events.length = 0; } };
-const fill = (G, layers = 1) => { for (let l = 0; l < 8; l++) G.board[l] = Array.from({ length: layers }, () => ({ c: 3, t: 99 })); };
+const fill = (G, layers = 2) => { for (let l = 0; l < 8; l++) G.board[l] = Array.from({ length: layers }, () => ({ c: 3, t: 99 })); };
 const mon = (G, o) => { const m = Object.assign({ id: G.nextId++, type: 'tank', lane: 2, ang: Math.PI / 2, r: 4, maxHp: 1e9, hp: 1e9, speed: 0, dmg: 10, stun: 0, destroyT: 0, boss: false }, o); G.monsters.push(m); return m; };
 
 // ---- shot charges ----
@@ -25,10 +25,10 @@ const mon = (G, o) => { const m = Object.assign({ id: G.nextId++, type: 'tank', 
   const G = mk({}); G.cards.passive[0] = { id: 'echo', tier: 2 }; const targets = [];
   const hits = [];
   const origEv = G.events; const watch = () => { for (const e of G.events) if (e.type === 'hit' && (e.src === 'echo' || e.src === 'collapse')) hits.push(e); };
-  mon(G, { id: 50 });
+  const em = mon(G, { id: 50, r: 2 });
   let totals = [];
   for (let n = 1; n <= 3; n++) {
-    fill(G); G.collapseAnim = null; const before = hits.length;
+    em.r = 2; fill(G); G.collapseAnim = null; const before = hits.length;
     const info = L.calcCollapse(G, n); totals.push(info.total);
     L.collapse(G); watch(); G.events.length = 0;
     for (let i = 0; i < 80; i++) { L.step(G, 1 / 60); watch(); G.events.length = 0; }
@@ -102,5 +102,69 @@ const mon = (G, o) => { const m = Object.assign({ id: G.nextId++, type: 'tank', 
     if (!ok) break;
   }
   check('telegraph: every spawn matches what was announced (' + spawns + ' spawns checked), and the timer was inside the telegraph window', ok && spawns > 20, bad);
+}
+// ---- 3+ orthogonal clusters & color passives ----
+{
+  const G = mk({});
+  // Wrap-around across lanes 7 <-> 0 + layer 1: forms a 3-block Cyan cluster
+  G.board[7] = [{ c: 0, t: 99, hp: C.blockHp }];
+  G.board[0] = [{ c: 0, t: 99, hp: C.blockHp }, { c: 0, t: 99, hp: C.blockHp }];
+  // Non-matching 2-block Purple group in lane 2 (must NOT cluster)
+  G.board[2] = [{ c: 3, t: 99, hp: C.blockHp }, { c: 3, t: 99, hp: C.blockHp }];
+  const newly = L.computeClusters(G);
+  check('clusters: 3 orthogonal matching blocks wrap 7<->0 and register clusterSize=3', newly === 1 && G.board[7][0].clusterSize === 3 && G.board[0][1].clusterSize === 3 && G.clusterCounts[0] === 1);
+  check('clusters: <3 matching blocks do not cluster', G.board[2][0].clusterSize === 0 && G.clusterCounts[3] === 0);
+
+  // Cyan cluster: 2x laser rate + arc bounce
+  G.wave = 5;
+  G.board[7][0].t = 0.4;
+  const mMain = mon(G, { lane: 7, ang: 7 * Math.PI / 4, r: 6, maxHp: 500, hp: 500 });
+  const mNear = mon(G, { lane: 6, ang: 6 * Math.PI / 4, r: 5.5, maxHp: 500, hp: 500 });
+  run(G, 0.25); // 0.25s * 2x rate = 0.5s > 0.4s
+  check('cyan cluster fires 2x faster and arcs 50% damage to nearby monster', mMain.hp < 500 && mNear.hp < 500 && Math.abs((500 - mNear.hp) - (500 - mMain.hp) * C.clusterArcFrac) < 1e-6, { main: mMain.hp, near: mNear.hp });
+
+  // Yellow cluster: 2x charge rate + static zap + coin
+  const Y = mk({}); Y.board[1] = [{ c: 1, t: 99 }, { c: 1, t: 99 }]; Y.board[2] = [{ c: 1, t: 99 }];
+  L.computeClusters(Y);
+  const ym = mon(Y, { lane: 4, ang: Math.PI, r: 9, maxHp: 1000, hp: 1000 });
+  const coins0 = Y.coins;
+  run(Y, C.clusterZapInterval + 0.05);
+  check('yellow cluster generates 2x charge and fires static zap + coin', Y.charge > 3 && ym.hp < 1000 && Y.coins >= coins0 + C.clusterZapCoin, { chg: Y.charge, hp: ym.hp, coins: Y.coins });
+
+  // Green cluster: 1.5x fortified HP + shield regen
+  const Gr = mk({}); Gr.board[3] = [{ c: 2, t: 99, hp: C.blockHp }, { c: 2, t: 99, hp: C.blockHp }]; Gr.board[4] = [{ c: 2, t: 99, hp: C.blockHp }];
+  L.computeClusters(Gr);
+  Gr.shield = 0;
+  run(Gr, 2);
+  check('green cluster fortifies block HP (x1.5) and regenerates Core shield', Gr.board[3][0].hp === C.blockHp * C.clusterGreenHpMul && Gr.shield > 0, { bhp: Gr.board[3][0].hp, sh: Gr.shield });
+
+  // Purple cluster: adjacent slow + miasma DoT
+  const Pu = mk({}); Pu.board[0] = [{ c: 3, t: 99 }, { c: 3, t: 99 }, { c: 3, t: 99 }];
+  L.computeClusters(Pu);
+  const pm = mon(Pu, { lane: 0, ang: 0, r: 9.5, maxHp: 500, hp: 500 });
+  run(Pu, 1);
+  check('purple cluster spills slow to adjacent lane and deals miasma DoT', Pu.laneSlow[1] < 1 && pm.hp < 500, { adjSlow: Pu.laneSlow[1], hp: pm.hp });
+}
+// ---- Charge-gated COLLAPSE & pushback + Dash-on-shoot ----
+{
+  const G = mk({});
+  fill(G, 1); G.charge = 0;
+  check('COLLAPSE with 1 ring and 0 charges is refused', !L.canCollapse(G) && !L.collapse(G));
+  fill(G, 2);
+  const mPush = mon(G, { lane: 0, ang: 0, r: 4, maxHp: 1e6, hp: 1e6 });
+  check('COLLAPSE with 2 rings and 0 charges succeeds and pushes monster back', L.canCollapse(G) && L.collapse(G) && Math.abs(mPush.r - (4 + C.collapsePushUncharged)) < 1e-6 && mPush.stun >= C.collapseStunUncharged - 1e-6, { r: mPush.r, stun: mPush.stun });
+  G.collapseAnim = null; G.charge = 1.5; fill(G, 1);
+  check('COLLAPSE with 1 ring and >=1 charge succeeds and spends 1 integer charge', L.canCollapse(G) && L.collapse(G) && Math.abs(G.charge - 0.5) < 1e-6, G.charge);
+
+  // Dash-on-shoot stops cleanly at block walls
+  const D = mk({});
+  D.board[0] = [{ c: 3, t: 99, hp: C.blockHp }];
+  const dmFree = mon(D, { lane: 4, ang: Math.PI, r: 10, speed: 1, maxHp: 1e6, hp: 1e6 });
+  const dmWall = mon(D, { lane: 0, ang: 0, r: 5, speed: 1, maxHp: 1e6, hp: 1e6 });
+  const stop0 = L.CONFIG.board.layerRadius[0] + L.CONFIG.board.blockDepth / 2 + C.blockStopMargin;
+  L.shoot(D, 2);
+  check('shoot() triggers dashT on active monsters', dmFree.dashT > 0 && dmWall.dashT > 0);
+  run(D, C.dashTime + 0.05);
+  check('dashing monster advances faster in open lane and halts at block wall', dmFree.r < 9.2 && Math.abs(dmWall.r - stop0) < 1e-6, { freeR: dmFree.r, wallR: dmWall.r, stop0 });
 }
 console.log(fails ? '\n' + fails + ' FAILED' : '\nALL PASSED'); process.exit(fails ? 1 : 0);
